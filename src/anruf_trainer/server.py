@@ -11,7 +11,7 @@ from livekit.agents.voice import ConversationItemAddedEvent, room_io
 from livekit.plugins import silero
 
 from . import __version__, engines, minds
-from .agents import Coach
+from .agents import SILENT_AFTER_SECONDS, Coach
 from .judge import judge_of
 from .names import AGENT_NAME
 from .state import Call
@@ -20,7 +20,6 @@ log = logging.getLogger("anruf_trainer")
 
 _CALLS_AT_ONCE = 4
 _READY_PROCESSES = 3  # as many callers may ring in the same second; the next one finds the line busy
-_SILENT_AFTER_SECONDS = 9.0
 _MEASURED = ("stopped_speaking_at", "started_speaking_at", "llm_node_ttft", "tts_node_ttfb", "e2e_latency")
 
 
@@ -54,7 +53,7 @@ async def answer(ctx: JobContext) -> None:
         vad=ctx.proc.userdata["vad"],
         llm=engines.LiveMind(mind),
         tts=engines.voice(engines.COACH_ENGLISH),
-        user_away_timeout=_SILENT_AFTER_SECONDS,
+        user_away_timeout=SILENT_AFTER_SECONDS,
         turn_handling={
             "turn_detection": "stt",
             "endpointing": {"mode": "fixed", "min_delay": 0.0, "max_delay": 1.0},
@@ -73,7 +72,7 @@ async def answer(ctx: JobContext) -> None:
         elif item.role == "assistant":
             call.other_said(item.text_content)
         measured = {name: round(item.metrics[name], 2) for name in _MEASURED if name in (item.metrics or {})}
-        log.info("turn %s %d characters %s", item.role, len(item.text_content), measured)
+        log.info("turn %s %d characters %.1f s %s", item.role, len(item.text_content), call.turns[-1].seconds, measured)
 
     await ctx.connect()
     ready = asyncio.Event()

@@ -45,6 +45,16 @@ def test_a_word_lost_before_the_first_or_after_the_last_one_counts_too():
     assert unsure(heard_twice((caller("Ich möchte die Wohnung."),), "ich möchte die wohnung sehen")) == ["Wohnung."]
 
 
+def test_a_lost_word_beside_a_misheard_one_makes_the_next_word_unsure():
+    """From a practice interview: "Dort war ich allein" arrived as "Bevor ich allein", and the review missed the verb."""
+    turns = heard_twice((caller("Bevor ich allein verantwortlich"),), "dort war ich allein verantwortlich")
+    assert unsure(turns) == ["Bevor", "ich"]
+
+
+def test_one_word_written_as_two_is_the_same_word():
+    assert unsure(heard_twice((caller("Ein Onlineshop ist das."),), "ein online shop ist das")) == []
+
+
 def test_hesitations_are_not_lost_words():
     assert unsure(heard_twice((caller("Ich komme Dienstag."),), "ähm ich komme äh dienstag hm")) == []
 
@@ -89,3 +99,10 @@ def test_a_call_with_a_second_ear_counts_what_both_heard():
     call.begin("doctor")
     call.caller_said("Hallo.")
     assert unsure(call.evidence) == ["Hallo."]  # the next practice needs its own second opinion
+
+
+def test_the_length_of_an_answer_comes_from_its_words_with_the_pauses_in_it():
+    words = (Word("Ich", 0.9, 12.0, 12.2), Word("habe", 0.9, 12.2, 12.5), Word("gewartet.", 0.9, 15.5, 16.0))
+    assert Turn("caller", "Ich habe gewartet.", words).seconds == 4.0
+    assert Turn("caller", "Ich habe gewartet.").seconds == 0.0
+    assert Turn("caller", "Ich habe gewartet.", tuple(Word(word.text, word.sure) for word in words)).seconds == 0.0

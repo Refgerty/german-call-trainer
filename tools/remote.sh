@@ -11,5 +11,6 @@ rsync -a --delete -e "ssh -i $KEY" --exclude __pycache__ ../quoteguard/src/ "$HO
 [ $# -eq 0 ] && exit 0
 ssh -i "$KEY" "$HOST" "docker run --rm --network host --env-file /opt/voice/trainer/.env \
   -v /opt/voice/trainer/app:/app:ro -v /opt/voice/trainer/vendor:/vendor:ro -v /opt/voice/trainer/out:/out \
+  -v /opt/voice/trainer/private:/private:ro \
   -e PYTHONPATH=/app/src:/vendor -e PYTHONDONTWRITEBYTECODE=1 -w /app --memory 2g --cpus 3 \
   anruf-trainer-base:1 $(printf '%q ' "$@")"

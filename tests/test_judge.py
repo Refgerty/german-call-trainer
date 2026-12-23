@@ -6,6 +6,8 @@ import pytest
 anthropic = pytest.importorskip("anthropic")
 
 from anruf_trainer.heard import Turn
+from anruf_trainer.interview import ANY_JOB
+from anruf_trainer.interview_review import German, Told
 from anruf_trainer.judge import NO_THINKING, Judge, by_tool
 from anruf_trainer.review import Review
 from anruf_trainer.scenarios import DOCTOR
@@ -76,6 +78,20 @@ def test_nobody_waits_forever_for_a_review():
 def test_a_failed_request_costs_the_review_and_not_the_call():
     error = anthropic.APIConnectionError(request=None)
     assert reviewed(FakeClaude(error=error)) is None
+
+
+def test_an_interview_is_read_twice_and_without_its_goodbye():
+    talk = (*TURNS, Turn("other", "Und sonst?"), Turn("caller", "Ich muss auflegen, tschüss."))
+    for ask, answer in (("weigh", Told(strong=None, gap=None)), ("correct", German(fixes=[]))):
+        client = FakeClaude(text=answer.model_dump_json())
+        assert asyncio.run(getattr(Judge(client), ask)(ANY_JOB, talk)) == answer
+        assert client.asked["messages"][0]["content"].splitlines()[-1] == "2. Caller: Ich brauche ein Termin."
+
+
+def test_nobody_is_asked_about_an_interview_without_an_answer():
+    client = FakeClaude()
+    assert asyncio.run(Judge(client).weigh(ANY_JOB, TURNS[:1])) is None
+    assert client.asked == {}
 
 
 FIX = {"turn": 2, "said": "ein Termin", "better": "einen Termin", "why": "Brauchen takes the accusative."}

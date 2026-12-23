@@ -5,7 +5,7 @@ It lives in memory for the length of the call and is never written to disk.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from difflib import SequenceMatcher
 from typing import Literal
@@ -20,6 +20,8 @@ _HESITATIONS = frozenset({"äh", "ähm", "öh", "hm", "hmm", "mhm", "mm"})
 class Word:
     text: str
     sure: float
+    start: float = 0.0  # seconds since the call began
+    end: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -27,6 +29,11 @@ class Turn:
     speaker: Speaker
     text: str
     words: tuple[Word, ...] = ()
+
+    @property
+    def seconds(self) -> float:
+        """How long it took to say, pauses included. 0 if the recognition gave no times."""
+        return max(0.0, self.words[-1].end - self.words[0].start) if self.words else 0.0
 
 
 def said_in(quote: str, turn: Turn) -> bool:
@@ -71,18 +78,25 @@ def heard_twice(turns: Sequence[Turn], again: str) -> tuple[Turn, ...]:
     """
     words = {i: t.words or _words(t.text) for i, t in enumerate(turns) if t.speaker == "caller"}
     places = [(i, n, token) for i, spoken in words.items() for n, word in enumerate(spoken) for token in tokenize(word.text)]
-    second = tokenize(again)
-    changes = SequenceMatcher(None, [token for *_, token in places], second, autojunk=False).get_opcodes()
-    doubtful = {places[at][:2] for kind, start, end, *_ in changes if kind != "equal" for at in range(start, end)}
-    for kind, gap, _, start, end in changes:
-        if kind == "insert" and not _HESITATIONS.issuperset(second[start:end]):
-            doubtful |= {places[at][:2] for at in _beside(gap, [turn for turn, *_ in places])}
+    doubtful: set[tuple[int, int]] = set()
+    for start, end, other in _differences([token for *_, token in places], tokenize(again)):
+        doubtful |= {places[at][:2] for at in range(start, end)}
+        if len(other) > end - start and not _HESITATIONS.issuperset(other):
+            doubtful |= {places[at][:2] for at in _beside(end, [turn for turn, *_ in places])}
     return tuple(
         replace(turn, words=tuple(replace(w, sure=0.0) if (i, n) in doubtful else w for n, w in enumerate(words[i])))
         if i in words
         else turn
         for i, turn in enumerate(turns)
     )
+
+
+def _differences(first: Sequence[str], second: Sequence[str]) -> Iterator[tuple[int, int, Sequence[str]]]:
+    """Which words of the first the second one wrote differently, and how. "Onlineshop" and "Online-Shop" are the same."""
+    for kind, start, end, other_start, other_end in SequenceMatcher(None, first, second, autojunk=False).get_opcodes():
+        other = second[other_start:other_end]
+        if kind != "equal" and "".join(first[start:end]) != "".join(other):
+            yield start, end, other
 
 
 def _beside(gap: int, turns: Sequence[int]) -> range:

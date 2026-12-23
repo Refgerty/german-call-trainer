@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 import anthropic
 
+from anruf_trainer.interview import Interview
 from anruf_trainer.minds import Mind
 from anruf_trainer.scenarios import Scenario
 from anruf_trainer.speech import without_tags
@@ -25,6 +26,41 @@ You sound like a learner: simple words, and in about every second answer one typ
 or case, the verb in the wrong place, or the wrong helping verb. Write numbers and dates as words. No notes, no \
 translation, no names of speakers.
 When you have what you want, say thank you and goodbye. If they say goodbye, only say "Auf Wiederhören."."""
+_AN_APPLICANT = """You play a job applicant on the phone. The job: {job}. You are learning German, level B2, and you \
+sound like it: about every third answer has one typical mistake, such as a wrong article or case, or the verb in the \
+wrong place.
+Who you are: {person}
+How you answer: {how}
+Write only the words you say next, in German, {length}. Answer what they have just asked. Numbers as words. No notes, \
+no names of speakers. If they ask whether you have questions, ask one short question; the next time say you have none. \
+If they say goodbye, only say "Danke, tschüss."."""
+_ENGINEER = (
+    "Pavel, software engineer. Last job: two years in a small firm with an online shop, alone responsible for the server. "
+    "Once a full disk stopped all orders for forty minutes on a Friday; he deleted old logs, then wrote a small script "
+    "that warns at eighty percent, and it never happened again. He left because the firm was sold."
+)
+_HOW_THEY_ANSWER = {  # and how long
+    "holds": (
+        "Every answer is one real case: where, what broke, what you did yourself, one number, how it ended.",
+        "three to five sentences",
+    ),
+    "advice": (
+        "On the second topic they ask about you only give general advice ('Man sollte immer ...'), never a real case, "
+        "also when they ask again. On all other topics you tell a real case with a number and its ending.",
+        "two to four sentences",
+    ),
+    "we": (
+        "You always say 'wir' and 'das Team' and never what you did yourself, also when they ask for it. You do give "
+        "numbers and endings.",
+        "two to four sentences",
+    ),
+}
+
+
+def applicant(held: Interview, kind: str) -> str:
+    """Somebody in a job interview, with one known weakness."""
+    how, length = _HOW_THEY_ANSWER[kind]
+    return _AN_APPLICANT.format(job=held.job or "software engineer", person=_ENGINEER, how=how, length=length)
 
 
 @dataclass(frozen=True)
@@ -32,12 +68,18 @@ class Learner:
     client: anthropic.AsyncAnthropic
     model: str
 
-    async def next(self, scenario: Scenario, talk: Sequence[tuple[str, str]]) -> str:
+    async def next(self, scenario: Scenario | Interview, talk: Sequence[tuple[str, str]]) -> str:
         """The next words of the caller. `talk` holds (speaker, text), the last one by the other side."""
+        if isinstance(scenario, Interview):
+            return await self.say(applicant(scenario, "holds"), talk)
+        system = _WHAT_TO_DO.format(person=PEOPLE[scenario.id], place=scenario.place, goal=scenario.goal)
+        return await self.say(system, talk)
+
+    async def say(self, system: str, talk: Sequence[tuple[str, str]]) -> str:
         answer = await self.client.messages.create(
             model=self.model,
-            max_tokens=200,
-            system=_WHAT_TO_DO.format(person=PEOPLE[scenario.id], place=scenario.place, goal=scenario.goal),
+            max_tokens=300,
+            system=system,
             messages=[
                 {"role": "assistant" if speaker == "caller" else "user", "content": without_tags(text)}
                 for speaker, text in talk

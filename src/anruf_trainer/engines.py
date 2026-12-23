@@ -43,6 +43,13 @@ KEYTERMS = (
 QUICK = 0.6
 PATIENT = 0.8
 _START_THINKING = 0.3
+# In an interview people stop between two sentences to think. The recogniser takes that for the end, so the
+# interviewer waits a little longer still before the turn counts as over.
+LET_THEM_THINK = {
+    "endpointing": {"mode": "fixed", "min_delay": 2.0, "max_delay": 2.0},
+    # the reply is ready when that time is over, after a long answer with many pauses too
+    "preemptive_generation": {"enabled": True, "preemptive_tts": True, "max_speech_duration": 120.0, "max_retries": 10},
+}
 
 # With both languages in mind the recogniser takes a short "Nein" for "nine", and on a phone "Hilfe" for "Yes".
 # Listening for German only, it got 22 of 22 short answers right on a phone line instead of 13.
@@ -50,7 +57,9 @@ BOTH = ("de", "en")
 GERMAN_ONLY = ("de",)
 
 
-def ears(sure_that_it_is_over: float, languages: Sequence[str] = BOTH) -> deepgram.STTv2:
+def ears(
+    sure_that_it_is_over: float, languages: Sequence[str] = BOTH, terms: Sequence[str] = KEYTERMS
+) -> deepgram.STTv2:
     """The languages are a hint: whole sentences in another one mostly get through as well."""
     return deepgram.STTv2(
         model="flux-general-multi",
@@ -58,7 +67,7 @@ def ears(sure_that_it_is_over: float, languages: Sequence[str] = BOTH) -> deepgr
         eager_eot_threshold=_START_THINKING,
         eot_threshold=sure_that_it_is_over,
         eot_timeout_ms=3000,
-        keyterm=list(KEYTERMS),
+        keyterm=list(terms),
         mip_opt_out=True,
         base_url=os.environ.get("EARS_URL", EARS_URL),
         api_key=os.environ["DEEPGRAM_API_KEY"],

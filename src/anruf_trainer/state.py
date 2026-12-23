@@ -13,6 +13,8 @@ class Call:
         self._words: tuple[Word, ...] = ()
         self._again: str | None = None  # None: nobody listens a second time
         self._practised: frozenset[str] = frozenset()
+        self.topics: frozenset[str] = frozenset()  # what an interviewer has already asked about
+        self.weak_question: str | None = None  # the one to begin the next interview with
 
     @property
     def turns(self) -> tuple[Turn, ...]:

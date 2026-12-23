@@ -10,9 +10,12 @@ pytest.importorskip("livekit.agents")
 
 import numpy as np
 from livekit import rtc
-from livekit.agents import DEFAULT_API_CONNECT_OPTIONS, AgentSession, APIStatusError, llm
+from livekit.agents import DEFAULT_API_CONNECT_OPTIONS, AgentSession, APIStatusError, llm, stt
+from livekit.agents.voice.io import TimedString
 
 from anruf_trainer import agents, prompts
+from anruf_trainer.interview import ANY_JOB
+from anruf_trainer.interview_review import ADVICE, NOT_CHECKED, NOT_WEIGHED, WHAT_NEXT, Gap, German, Told
 from anruf_trainer.review import Fix, Review
 from anruf_trainer.scenarios import DOCTOR, OFFICE
 from anruf_trainer.state import Call
@@ -52,8 +55,9 @@ def _delta(part):
 
 
 class Judge:
-    def __init__(self, review=None, seconds=0.0):
+    def __init__(self, review=None, seconds=0.0, german=None):
         self.answer = review
+        self.german = german
         self.seconds = seconds
         self.asked = []
 
@@ -61,6 +65,12 @@ class Judge:
         self.asked.append((scenario.id, turns))
         await asyncio.sleep(self.seconds)
         return self.answer
+
+    weigh = review
+
+    async def correct(self, _interview, _turns):
+        await asyncio.sleep(self.seconds)
+        return self.german
 
 
 class Quiet:
@@ -83,7 +93,7 @@ def no_network(monkeypatch):
 
     room = SimpleNamespace(local_participant=SimpleNamespace(set_attributes=set_attributes))
     monkeypatch.setattr(agents, "get_job_context", lambda: SimpleNamespace(room=room))
-    monkeypatch.setattr(agents.engines, "ears", lambda _patience, languages: heard_in.append(languages))
+    monkeypatch.setattr(agents.engines, "ears", lambda _patience, languages, _terms: heard_in.append(languages))
     monkeypatch.setattr(agents.engines, "voice", lambda _name: Quiet())
 
     async def nothing(_part):
@@ -228,11 +238,12 @@ def test_without_a_review_the_line_says_so_and_goes_on():
 
 
 def test_a_slow_review_is_announced_and_then_read(monkeypatch):
-    monkeypatch.setattr(agents, "_REVIEW_IS_LATE_SECONDS", 0.01)
+    monkeypatch.setattr(agents, "_REVIEW_IS_LATE_SECONDS", (0.01, 5.0))
     judge = Judge(Review(reached=True, good=None, fixes=[]), seconds=0.03)
     model = Script({"start_practice": {"call": "flat"}}, {"end_practice": {}})
     result = after("A flat.", "Tschüss.", "Hm.", model=model, judge=judge)
-    late = result.said.index(prompts.STILL_READING)
+    assert prompts.STILL_READING[1] not in result.said
+    late = result.said.index(prompts.STILL_READING[0])
     assert result.said[late + 1].startswith("Well done")
 
 
@@ -251,6 +262,55 @@ def test_who_asks_for_it_is_spoken_to_more_slowly():
     result = after("The doctor.", "Können Sie bitte langsamer sprechen?", model=model)
     assert result.part._tempo == agents.engines.SLOWER
     assert result.said[-1] == "Worum geht es?"
+
+
+WENT_WRONG = "Erzählen Sie mir von einem Fehler bei der Arbeit. Was ist passiert?"
+WEAK = Told(strong=None, gap=Gap(turn=4, said="immer gut testen", lack="no_case"))
+A_MISTAKE = German(fixes=[Fix(turn=2, said="als Köchin", better="als ein Köchin", why="Only for this test")])
+AN_INTERVIEW = ({"start_practice": {"call": "interview"}}, WENT_WRONG, {"end_practice": {}})
+ANSWERS = ("A job interview.", "Ich bin Anna, es geht um die Stelle als Köchin.", "Man muss immer gut testen. Tschüss.")
+
+
+def test_an_interview_names_the_weak_answer_and_the_next_round_starts_there():
+    judge, model = Judge(WEAK), Script(*AN_INTERVIEW, {"start_practice": {"call": "interview"}}, "Und wie ging es aus?")
+    result = after(*ANSWERS, "Another round.", "Einmal war das Salz weg.", model=model, judge=judge)
+    review = next(text for text in result.said if text.startswith("That was"))
+    assert ADVICE["no_case"] in review and WENT_WRONG in review
+    assert isinstance(result.part, agents.Interviewer)
+    assert f"{ANY_JOB.again} {WENT_WRONG}" in result.said
+    assert WENT_WRONG in result.part.instructions
+    assert result.said.count(ANY_JOB.opening) == 1
+
+
+@pytest.mark.parametrize(("told", "german", "last"), [
+    (WEAK, A_MISTAKE, ["That was 2 questions.", f"One thing to fix. I heard <de>Als Köchin.</de>|{WHAT_NEXT}"]),
+    (WEAK, None, ["That was 2 questions.", f"{NOT_CHECKED} {WHAT_NEXT}|"]),
+    (None, A_MISTAKE, [NOT_WEIGHED, "One thing to fix."]),
+    (None, None, [prompts.NO_REVIEW]),
+])
+def test_first_what_was_told_and_then_the_german(told, german, last):
+    result = after(*ANSWERS, model=Script(*AN_INTERVIEW), judge=Judge(told, german=german))
+    assert isinstance(result.part, agents.InterviewDebrief)
+    for text, expected in zip(result.said[-len(last):], last, strict=True):
+        start, _, end = expected.partition("|")
+        assert text.startswith(start) and text.endswith(end)
+    assert sum("fix" in text or NOT_CHECKED in text for text in result.said) == len(last) - 1
+    if told:
+        assert ADVICE["no_case"] in result.part.instructions and last[1].partition(".")[0] in result.part.instructions
+
+
+def test_two_rounds_ask_about_different_things():
+    call = Call()
+    for _ in range(2):
+        agents.Interviewer(call, Judge(), ANY_JOB)
+    assert len(call.topics) == 2 * ANY_JOB.topics_in_a_round
+
+
+@pytest.mark.parametrize(("times", "asks_the_model"), [(1, 0), (2, 1)])
+def test_an_interviewer_first_gives_time_and_then_a_hint(times, asks_the_model):
+    now, model = asyncio.run(_silences(lambda call: agents.Interviewer(call, Judge(), ANY_JOB), times))
+    assert now is agents.Interviewer
+    assert len(model.asked) == asks_the_model
 
 
 def test_stop_ends_the_line_after_the_goodbye():
@@ -280,6 +340,40 @@ def test_silence_brings_a_hint_and_later_the_review(times, expected):
     now, model = asyncio.run(_silences(lambda call: agents.OtherSide(call, Judge(), DOCTOR), times))
     assert now is expected
     assert len(model.asked) == (0 if times > 3 else 1)
+
+
+def test_who_waits_for_the_review_is_not_asked_what_comes_next():
+    async def silent_while_it_is_read():
+        never = asyncio.get_running_loop().create_future()
+        session = AgentSession(llm=Script())
+        said = []
+        session.on("conversation_item_added", lambda event: said.append(event.item.text_content))
+        await session.start(agents.Debrief(Call(), Judge(), DOCTOR, never))
+        for times in (1, 2, 3):
+            await session.current_agent.on_silence(times)
+        await asyncio.sleep(0.05)
+        await session.aclose()
+        return said
+
+    said = asyncio.run(silent_while_it_is_read())
+    assert prompts.WHAT_NEXT not in said and prompts.GOODBYE not in said
+
+
+@pytest.mark.parametrize(("seconds_ago", "is_silent"), [(2.0, False), (30.0, True)])
+def test_who_is_still_talking_is_not_told_to_take_their_time(seconds_ago, is_silent):
+    async def away():
+        session = AgentSession(llm=Script())
+        said = []
+        session.on("conversation_item_added", lambda event: said.append(event.item.text_content))
+        await session.start(agents.Interviewer(Call(), Judge(), ANY_JOB))
+        part = session.current_agent
+        part._last_words = agents.time.monotonic() - seconds_ago
+        part._on_user_state(SimpleNamespace(new_state="away"))
+        await asyncio.sleep(0.05)
+        await session.aclose()
+        return said
+
+    assert (ANY_JOB.take_your_time in asyncio.run(away())) is is_silent
 
 
 @pytest.mark.parametrize(("times", "still_there"), [(1, True), (2, True), (3, False)])
@@ -318,3 +412,49 @@ def test_in_the_call_only_german_is_expected_and_the_coach_expects_both():
     agents.Coach(Call(), None, line_open())
     agents.OtherSide(Call(), None, agents.SCENARIOS["doctor"])
     assert heard_in == [("de", "en"), ("de",)]
+
+
+def test_the_silence_after_an_answer_counts_from_the_last_word(monkeypatch):
+    """The recogniser reports the end of a turn late, and until where it has listened."""
+    words = [TimedString("Ich", start_time=3.0, end_time=3.2, confidence=0.9), TimedString("komme.", start_time=3.2, end_time=3.8)]
+    final = stt.SpeechData(language="de", text="Ich komme.", start_time=2.5, end_time=5.0, words=words)
+
+    async def recogniser(_agent, _audio, _settings):
+        yield stt.SpeechEvent(type=stt.SpeechEventType.FINAL_TRANSCRIPT, alternatives=[final])
+        yield stt.SpeechEvent(type=stt.SpeechEventType.END_OF_SPEECH)
+
+    async def listen(call):
+        return [event async for event in agents.Part.stt_node(agents.Coach(call, None, line_open()), None, None)]
+
+    monkeypatch.setattr(agents.Agent.default, "stt_node", recogniser)
+    call = Call()
+    first, end = asyncio.run(listen(call))
+    call.caller_said("Ich komme.")
+    assert (first.alternatives[0].end_time, end.alternatives[0].end_time) == (5.0, 3.8)
+    assert round(call.turns[-1].seconds, 1) == 0.8
+    assert [word.sure for word in call.turns[-1].words] == [0.9, 1.0]
+
+
+@pytest.mark.parametrize(("said", "tools"), [
+    ("Ich bin Pavel, Softwareentwickler.", []),
+    ("Können Sie bitte langsamer sprechen?", ["speak_slower"]),
+    ("Can you speak slower, please?", ["speak_slower"]),
+    ("Ich möchte jetzt aufhören.", ["end_practice"]),
+    ("Nein, ich habe keine Fragen mehr.", ["end_practice"]),
+    ("Danke, tschüss.", ["end_practice"]),
+    ("Ich musste sehr schnell lernen, wie man einen vollen Server wieder zum Laufen bringt, und das hat am Ende auch "
+     "wirklich gut geklappt, ohne Schaden.", []),
+])
+def test_an_interviewer_gets_a_tool_only_if_the_caller_can_mean_it(said, tools):
+    part = agents.Interviewer(Call(), None, ANY_JOB)
+    talk = llm.ChatContext.empty()
+    talk.add_message(role="assistant", content=ANY_JOB.opening)
+    talk.add_message(role="user", content=said)
+    assert [tool.id for tool in part.offered(talk, part.tools)] == tools
+
+
+def test_a_talk_with_a_tool_in_it_keeps_all_tools():
+    part = agents.Interviewer(Call(), None, ANY_JOB)
+    talk = llm.ChatContext([llm.FunctionCall(call_id="1", name="speak_slower", arguments="{}")])
+    talk.add_message(role="user", content="Ich bin Pavel.")
+    assert len(part.offered(talk, part.tools)) == len(part.tools) == 2

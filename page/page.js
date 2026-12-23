@@ -4,6 +4,7 @@ const NAMES = {
   doctor: 'Praxis Doktor Weber',
   office: 'Bürgeramt',
   flat: 'Hausverwaltung Brandt',
+  interview: 'The interviewer',
   review: 'The coach, with your review',
 };
 const PROBLEMS = {

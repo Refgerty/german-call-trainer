@@ -10,9 +10,11 @@ x-base: &base
     PYTHONPATH: /app/src:/vendor
     PYTHONDONTWRITEBYTECODE: "1"
     PYTHONUNBUFFERED: "1"
+    INTERVIEW_FILE: ${INTERVIEW_FILE:-}  # an interview of your own, see src/anruf_trainer/interview.py
   volumes:
     - /opt/voice/trainer/app:/app:ro
     - /opt/voice/trainer/vendor:/vendor:ro
+    - /opt/voice/trainer/private:/private:ro
   working_dir: /app
   restart: "no"
 

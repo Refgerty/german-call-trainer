@@ -1,7 +1,8 @@
 """Whole calls over the real line: does every step happen, and how long does a caller wait for an answer?
 
-    python bench/line.py                 # three calls at once, about two and a half minutes
-    python bench/line.py --phone 25      # the caller sounds as on a phone in a quiet room, 10 is a street
+    python bench/line.py                       # four calls at once, about three minutes
+    python bench/line.py --only interview
+    python bench/line.py --phone 25            # the caller sounds as on a phone in a quiet room, 10 is a street
 
 The caller is a learner made of a model (bench/learner.py) with a synthetic voice, and hangs up after five
 answers. The time runs from the last sound of the caller to the first sound of the answer, measured at the
@@ -25,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import aiohttp
 
-from anruf_trainer import prompts
+from anruf_trainer import interview, prompts
 from anruf_trainer.minds import DEEPSEEK
 from anruf_trainer.scenarios import SCENARIOS
 from bench.learner import Learner, learner_of
@@ -53,7 +54,9 @@ CALLERS = (
     Caller("doctor", "The doctor, please.", HER, "No, stop here please.", {2: HELP, 5: LEAVES}, ("<en>",)),
     Caller("office", "I would like to practise the city office.", HIM, "I want to stop now, bye.", {3: SLOWER, 5: LEAVES}),
     Caller("flat", "A flat viewing.", HER, "Stop here, thank you.", {5: LEAVES}),
+    Caller("interview", "A job interview, please.", HIM, "Stop here, please.", {5: LEAVES}),
 )
+CALLS = {**SCENARIOS, "interview": interview.chosen()}  # needs the same INTERVIEW_FILE as the line
 
 
 @dataclass
@@ -72,7 +75,7 @@ class Practice:
 
     async def run(self) -> Practice:
         await self.phone.dial(os.environ.get("TRAINER_WEB", "http://127.0.0.1:8120"), os.environ["LIVEKIT_URL"])
-        scenario = SCENARIOS[self.caller.call]
+        scenario = CALLS[self.caller.call]
         await self._my_turn()
         await self._say("coach", ENGLISH, self.caller.choice)
         for number in range(1, max(self.caller.asides) + 1):
@@ -132,18 +135,19 @@ class Practice:
     @property
     def missing(self) -> list[str]:
         said = " ".join(text for speaker, text in self.talk if speaker == "other")
-        steps = (SCENARIOS[self.caller.call].opening, prompts.ONE_MOMENT, "stop here", "Tschüss", *self.caller.must_hear)
+        steps = (CALLS[self.caller.call].opening, prompts.ONE_MOMENT, "stop here", "Tschüss", *self.caller.must_hear)
         return [step for step in steps if step not in said]
 
 
 async def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--phone", type=float, metavar="DB", help="the callers use a phone with this much noise")
+    parser.add_argument("--only", choices=CALLS, nargs="+", default=list(CALLS))
     args = parser.parse_args()
     started = time.monotonic()
     learner = learner_of(DEEPSEEK)
     async with aiohttp.ClientSession() as http:
-        calls = await asyncio.gather(*(Practice(http, learner, caller, args.phone).run() for caller in CALLERS))
+        calls = await asyncio.gather(*(Practice(http, learner, caller, args.phone).run() for caller in CALLERS if caller.call in args.only))
     for part in ("coach", "other side"):
         waits = sorted(wait for call in calls for name, _, wait in call.waits if name == part and wait)
         if waits:

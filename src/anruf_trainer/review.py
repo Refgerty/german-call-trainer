@@ -60,11 +60,7 @@ class Checked:
     dropped: tuple[tuple[str, Reason], ...]
 
 
-def instructions(scenario: Scenario) -> str:
-    return f"""You review a practice phone call. The caller is learning German and called {scenario.place}. They \
-wanted {scenario.goal}. You get the call as numbered turns. Your review is read to the caller right after the call.
-
-What counts as a mistake: something in the caller's German that a German listener would notice. Wrong word order, \
+WHAT_COUNTS = """What counts as a mistake: something in the caller's German that a German listener would notice. Wrong word order, \
 a wrong verb form or helping verb, a wrong article or case, a wrong word, or a sentence that sounds rude on the phone.
 
 What does not count
@@ -76,16 +72,25 @@ What does not count
 - Names, and words followed by (?). The machine was not sure what it heard there. Never build a mistake on them.
 - A wrong word that sounds almost like the right one, such as "Anwendung" for "Anmeldung". The machine misheard it.
 - No "bitte" or no "Entschuldigung", and a friendly goodbye that comes early. But "Ich will ..." for a wish does \
-count: on the phone it is "Ich möchte ..." or "Ich hätte gern ...".
+count: on the phone it is "Ich möchte ..." or "Ich hätte gern ..."."""
+
+HOW_TO_WRITE_A_MISTAKE = f"""- said: copy the words exactly as they stand in the turn, without (?), only the part with the mistake, two to eight words.
+- better: the same part with only the mistake corrected. It has to be something people really say.
+- why: plain English for someone who does not know grammar terms. Put German words in <de></de>.
+- At most {MAX_FIXES} mistakes, the most useful one first. If the caller made none, leave the list empty. Never look \
+for something to fill it."""
+
+
+def instructions(scenario: Scenario) -> str:
+    return f"""You review a practice phone call. The caller is learning German and called {scenario.place}. They \
+wanted {scenario.goal}. You get the call as numbered turns. Your review is read to the caller right after the call.
+
+{WHAT_COUNTS}
 
 How to write it
 - reached: true only if the caller has everything they wanted at the end of the call. Go through every part of it. If \
 they hung up before, or if one part never came up, it is false.
-- said: copy the words exactly as they stand in the turn, without (?), only the part with the mistake, two to eight words.
-- better: the same part with only the mistake corrected. It has to be something people really say.
-- why: plain English for someone who does not know grammar terms. Put German words in <de></de>.
-- At most {MAX_FIXES} mistakes, the most useful one first. If the caller made none, leave the list empty. Never look \
-for something to fill it.
+{HOW_TO_WRITE_A_MISTAKE}
 - good: one short sentence of the caller, at most ten words, that a German would find polite, clear or natural, \
 copied exactly. If there is none, leave it out."""
 
@@ -103,21 +108,22 @@ def check(review: Review, turns: Sequence[Turn], floor: float = SURE_ENOUGH) -> 
     fixes: list[Fix] = []
     dropped: list[tuple[str, Reason]] = []
     for fix in review.fixes:
-        reason = _doubt(fix.said, fix.turn, turns, floor) or _nothing_to_hear(fix) or _repeated(fix, fixes)
+        reason = doubt(fix.said, fix.turn, turns, floor) or _nothing_to_hear(fix) or _repeated(fix, fixes)
         if reason:
             dropped.append((fix.said, reason))
         elif len(fixes) < MAX_FIXES:
             fixes.append(fix)
     good = review.good
     if good:
-        reason = _doubt(good.said, good.turn, turns, floor)
+        reason = doubt(good.said, good.turn, turns, floor)
         if reason:
             dropped.append((good.said, reason))
             good = None
     return Checked(review.reached, good, tuple(fixes), tuple(dropped))
 
 
-def _doubt(quote: str, number: int, turns: Sequence[Turn], floor: float) -> Reason | None:
+def doubt(quote: str, number: int, turns: Sequence[Turn], floor: float) -> Reason | None:
+    """Why these words must not be held against the caller, or None if they were clearly said in that turn."""
     if len(tokenize(quote)) > MAX_WORDS_ALOUD:
         return Reason.TOO_LONG
     if not 1 <= number <= len(turns):
@@ -154,21 +160,22 @@ def aloud(checked: Checked, scenario: Scenario) -> str:
     """The review as it is spoken, German parts tagged for the German voice."""
     parts = [f"Well done, {scenario.done}." if checked.reached else f"Good try. {_first_up(scenario.not_done)}."]
     if checked.good:
-        parts.append(f"This was good: <de>{_sentence(checked.good.said)}</de> {_sentence(checked.good.why)}")
-    if checked.fixes:
-        parts.append(_COUNT[len(checked.fixes)])
-        for index, fix in enumerate(checked.fixes):
-            order = f"{_ORDER[index]} " if len(checked.fixes) > 1 else ""
-            parts.append(
-                f"{order}I heard <de>{_sentence(fix.said)}</de> Better: <de>{_sentence(fix.better)}</de> "
-                f"{_sentence(fix.why)}"
-            )
-    else:
-        parts.append("I found no mistake that I am sure about.")
-    return " ".join([*parts, WHAT_NEXT])
+        parts.append(f"This was good: <de>{sentence(checked.good.said)}</de> {sentence(checked.good.why)}")
+    return " ".join([*parts, *corrections(checked.fixes), WHAT_NEXT])
 
 
-def _sentence(text: str) -> str:
+def corrections(fixes: Sequence[Fix]) -> list[str]:
+    if not fixes:
+        return ["I found no mistake that I am sure about."]
+    parts = [_COUNT[len(fixes)]]
+    for index, fix in enumerate(fixes):
+        order = f"{_ORDER[index]} " if len(fixes) > 1 else ""
+        heard = f"I heard <de>{sentence(fix.said)}</de> Better: <de>{sentence(fix.better)}</de>"
+        parts.append(f"{order}{heard} {sentence(fix.why)}")
+    return parts
+
+
+def sentence(text: str) -> str:
     text = _first_up(text.strip())
     return text if text[-1:] in ".?!" else f"{text}."
 

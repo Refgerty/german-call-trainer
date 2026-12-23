@@ -121,7 +121,7 @@ def _without_a_room() -> None:
     room = SimpleNamespace(local_participant=SimpleNamespace(set_attributes=nothing))
     agents.get_job_context = lambda: SimpleNamespace(room=room)
     agents._fill_cache = nothing
-    engines.ears = lambda _patience: None
+    engines.ears = lambda *_: None
     engines.voice = lambda _name: SimpleNamespace(prewarm=lambda: None)
 
 

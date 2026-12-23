@@ -6,16 +6,30 @@ import asyncio
 import contextlib
 import logging
 import re
-from collections.abc import AsyncIterable, AsyncIterator, Mapping
+import time
+from collections.abc import AsyncIterable, AsyncIterator, Mapping, Sequence
+from dataclasses import replace
 from typing import Any, Literal
 
 import numpy as np
 from livekit import rtc
-from livekit.agents import Agent, AgentSession, ModelSettings, RunContext, function_tool, get_job_context, llm, stt
+from livekit.agents import (
+    NOT_GIVEN,
+    Agent,
+    AgentSession,
+    ModelSettings,
+    RunContext,
+    function_tool,
+    get_job_context,
+    llm,
+    stt,
+)
 from livekit.agents.voice import ConversationItemAddedEvent, ErrorEvent, SpeechHandle, UserStateChangedEvent
 
-from . import engines, prompts, sounds
+from . import engines, interview, prompts, sounds
 from .heard import Word
+from .interview import Interview
+from .interview_review import NOT_WEIGHED, German, Told, aloud_german, aloud_told, check_german, check_told
 from .judge import Judge
 from .names import PART
 from .review import Review, aloud, check
@@ -28,11 +42,22 @@ from .voices import Voice, read_aloud
 
 log = logging.getLogger(__name__)
 
-CallName = Literal["doctor", "office", "flat"]
+CallName = Literal["doctor", "office", "flat", "interview"]
+SILENT_AFTER_SECONDS = 9.0
 _PRACTICE_SECONDS = 360
+_INTERVIEW_SECONDS = 780
 _FRAME_SECONDS = 0.02
 _LINE_READY_SECONDS = 3.0
-_REVIEW_IS_LATE_SECONDS = 7.0
+_REVIEW_IS_LATE_SECONDS = (7.0, 12.0)  # after each of these the coach says that it is still reading
+# What a caller says who wants the tool. An interviewer gets a tool only then: after a short first answer the model
+# used one that nobody had asked for in 1 of 8 interviews, and "end_practice" ends the call (bench/tools.py).
+_ASKS_FOR = {
+    "speak_slower": re.compile(r"langsam|schnell|slow|fast\b", re.IGNORECASE),
+    "end_practice": re.compile(
+        r"tschüss|cheese|wiederhör|wiederseh|bye|stopp?\b|aufhör|aufleg|beend|schluss|reicht|enough|finish|nein|keine", re.IGNORECASE
+    ),
+}
+_A_REQUEST_IS_SHORT = 20  # words
 _FAREWELL = re.compile(r"\b(wiederhören|wiederschauen|wiedersehen|tschüss?)\b", re.IGNORECASE)
 
 
@@ -43,11 +68,15 @@ class Part(Agent):
     base: Lang = "en"
     patience = engines.QUICK
     hears = engines.BOTH
+    terms: tuple[str, ...] = engines.KEYTERMS
+    turns: Any = NOT_GIVEN  # how turns are taken, where it differs from the rest of the line
 
     def __init__(self, call: Call, judge: Judge, instructions: str, voices: Mapping[Lang, Voice]) -> None:
-        super().__init__(instructions=instructions, stt=engines.ears(self.patience, self.hears))
+        ears = engines.ears(self.patience, self.hears, self.terms)
+        super().__init__(instructions=instructions, stt=ears, turn_handling=self.turns)
         self._call, self._judge, self._voices = call, judge, dict(voices)
         self._silences = 0
+        self._last_words = 0.0
         self._broken = False
         self._tempo = 1.0
         self._tasks: set[asyncio.Task[None]] = set()
@@ -69,9 +98,15 @@ class Part(Agent):
     async def stt_node(
         self, audio: AsyncIterable[rtc.AudioFrame], model_settings: ModelSettings
     ) -> AsyncIterator[stt.SpeechEvent]:
+        last: list[stt.SpeechData] = []
         async for event in Agent.default.stt_node(self, audio, model_settings):
+            if event.alternatives and event.alternatives[0].text:
+                self._last_words = time.monotonic()
             if event.type is stt.SpeechEventType.FINAL_TRANSCRIPT and event.alternatives:
-                self._call.hear(Word(str(word), _sure(word)) for word in event.alternatives[0].words or ())
+                last = [_until_the_last_word(event.alternatives[0])]
+                self._call.hear(map(_heard, event.alternatives[0].words or ()))
+            elif event.type is stt.SpeechEventType.END_OF_SPEECH and not event.alternatives:
+                event = replace(event, alternatives=last)  # LiveKit 1.9 does this itself
             yield event
 
     async def tts_node(
@@ -91,6 +126,9 @@ class Part(Agent):
         if event.new_state == "speaking":
             self._silences = 0
         elif event.new_state == "away":
+            if time.monotonic() - self._last_words < SILENT_AFTER_SECONDS - 1:
+                self.session.reset_away_timer()  # after a pause in a long answer LiveKit missed that it goes on
+                return
             self._silences += 1
             self._start(self.on_silence(self._silences))
 
@@ -116,7 +154,7 @@ class Coach(Part):
     """Picks up and finds out which call the caller wants to practise."""
 
     def __init__(self, call: Call, judge: Judge, line_ready: asyncio.Event) -> None:
-        super().__init__(call, judge, prompts.coach(SCENARIOS.values()), _coach_voices())
+        super().__init__(call, judge, prompts.coach([*SCENARIOS.values(), interview.chosen()]), _coach_voices())
         self._line_ready = line_ready
 
     async def on_enter(self) -> None:
@@ -140,7 +178,7 @@ class Coach(Part):
         Args:
             call: which call the caller wants to practise
         """
-        return OtherSide(self._call, self._judge, SCENARIOS[call])
+        return practice(self._call, self._judge, call)
 
     @function_tool
     async def hang_up(self) -> None:
@@ -154,12 +192,19 @@ class OtherSide(Part):
     base: Lang = "de"
     patience = engines.PATIENT
     hears = engines.GERMAN_ONLY
+    most_seconds = _PRACTICE_SECONDS
 
-    def __init__(self, call: Call, judge: Judge, scenario: Scenario) -> None:
+    def __init__(self, call: Call, judge: Judge, scenario: Scenario | Interview) -> None:
         voices = {"de": engines.voice(scenario.voice), "en": engines.voice(engines.COACH_ENGLISH)}
-        super().__init__(call, judge, prompts.role(scenario), voices)
+        super().__init__(call, judge, self._role(call, scenario), voices)
         self._scenario, self.name = scenario, scenario.id
         self._over = False
+
+    def _role(self, _call: Call, scenario: Any) -> str:
+        return prompts.role(scenario)
+
+    def _opening(self) -> str:
+        return self._scenario.opening
 
     async def on_enter(self) -> None:
         await super().on_enter()
@@ -169,7 +214,7 @@ class OtherSide(Part):
         say = self.session.say
         say(f"<en>{briefing}</en>", allow_interruptions=False, add_to_chat_ctx=False)
         say("", audio=_frames(sounds.ringing(engines.SAMPLE_RATE)), allow_interruptions=False, add_to_chat_ctx=False)
-        say(self._scenario.opening, allow_interruptions=False)
+        say(self._opening(), allow_interruptions=False)
         self._start(self._time_limit())
 
     async def on_exit(self) -> None:
@@ -220,14 +265,63 @@ class OtherSide(Part):
         if self._over:
             return
         self._over = True
+        self.session.update_agent(self._debrief())
+
+    def _debrief(self) -> Debrief:
         review = asyncio.create_task(self._judge.review(self._scenario, self._call.evidence))
-        self.session.update_agent(Debrief(self._call, self._judge, self._scenario, review))
+        return Debrief(self._call, self._judge, self._scenario, review)
 
     async def _time_limit(self) -> None:
-        await asyncio.sleep(_PRACTICE_SECONDS)
-        log.info("practice stopped after %d seconds", _PRACTICE_SECONDS)
+        await asyncio.sleep(self.most_seconds)
+        log.info("practice stopped after %d seconds", self.most_seconds)
         await self.session.interrupt()
         self._hang_up()
+
+
+class Interviewer(OtherSide):
+    """Holds a job interview. People think while they answer here, so this part waits longer than the others."""
+
+    patience = engines.PATIENT
+    turns = engines.LET_THEM_THINK
+    most_seconds = _INTERVIEW_SECONDS
+
+    def __init__(self, call: Call, judge: Judge, held: Interview) -> None:
+        self.terms = held.keyterms or engines.KEYTERMS
+        self._once_more = call.weak_question
+        super().__init__(call, judge, held)
+
+    def _role(self, call: Call, held: Interview) -> str:
+        topics = interview.draw(held, call.topics)
+        call.topics |= frozenset(topics)
+        return interview.role(held, topics, again=call.weak_question)
+
+    def _opening(self) -> str:
+        return f"{self._scenario.again} {self._once_more}" if self._once_more else self._scenario.opening
+
+    def llm_node(self, chat_ctx: llm.ChatContext, tools: list[llm.Tool], model_settings: ModelSettings) -> Any:
+        return Agent.default.llm_node(self, chat_ctx, self.offered(chat_ctx, tools), model_settings)
+
+    @staticmethod
+    def offered(chat_ctx: llm.ChatContext, tools: Sequence[llm.Tool]) -> list[llm.Tool]:
+        """The tools that the caller's last words can mean."""
+        if any(isinstance(item, llm.FunctionCall) for item in chat_ctx.items):
+            return list(tools)  # a talk with a tool in it is not accepted without its tools
+        said = next((item.text_content or "" for item in reversed(chat_ctx.messages()) if item.role == "user"), "")
+        if len(said.split()) > _A_REQUEST_IS_SHORT:
+            return []
+        return [tool for tool in tools if tool.id not in _ASKS_FOR or _ASKS_FOR[tool.id].search(said)]
+
+    async def on_silence(self, times: int) -> None:
+        if times == 1:
+            await self.session.say(self._scenario.take_your_time)
+            self.session.reset_away_timer()
+        else:
+            await super().on_silence(times)
+
+    def _debrief(self) -> Debrief:
+        told = asyncio.create_task(self._judge.weigh(self._scenario, self._call.evidence))
+        german = asyncio.create_task(self._judge.correct(self._scenario, self._call.evidence))
+        return InterviewDebrief(self._call, self._judge, self._scenario, told, german)
 
 
 class Debrief(Part):
@@ -235,31 +329,58 @@ class Debrief(Part):
 
     name = "review"
 
-    def __init__(self, call: Call, judge: Judge, scenario: Scenario, review: asyncio.Task[Review | None]) -> None:
+    def __init__(self, call: Call, judge: Judge, scenario: Scenario | Interview, review: asyncio.Task[Any]) -> None:
         super().__init__(call, judge, prompts.after(scenario), _coach_voices())
         self._scenario, self._review = scenario, review
+        self._told = ""
+        self._finished = False
 
     async def on_enter(self) -> None:
         await super().on_enter()
         self.session.say(prompts.ONE_MOMENT, add_to_chat_ctx=False)
-        done, _ = await asyncio.wait({self._review}, timeout=_REVIEW_IS_LATE_SECONDS)
-        if not done:
-            self.session.say(prompts.STILL_READING)
-        review = await self._review
-        if review is None:
-            self.session.say(prompts.NO_REVIEW)
-            return
+        self._start(self._read_out())
+
+    async def _read_out(self) -> None:
+        try:
+            await self._tell_all()
+        finally:
+            self._finished = True
+
+    async def _tell_all(self) -> None:
+        review = await self._patiently(self._review)
+        await self._tell(self._spoken(review) if review else prompts.NO_REVIEW)
+
+    async def _patiently(self, review: asyncio.Task[Any]) -> Any:
+        """Waits for a review, and says now and then that it is still coming."""
+        for seconds, words in zip(_REVIEW_IS_LATE_SECONDS, prompts.STILL_READING, strict=True):
+            done, _ = await asyncio.wait({review}, timeout=seconds)
+            if done:
+                break
+            self.session.say(words)
+        return await review
+
+    async def _tell(self, text: str) -> SpeechHandle:
+        """Reads it to the caller, and remembers it for their questions."""
+        await self._remember(text)
+        return self.session.say(text)
+
+    async def _remember(self, text: str) -> None:
+        self._told = f"{self._told} {text}".strip()
+        await self.update_instructions(prompts.after(self._scenario, self._told))
+
+    def _spoken(self, review: Review) -> str:
         checked = check(review, self._call.evidence)
         log.info(
             "review: reached=%s good=%s fixes=%d dropped=%s",
             checked.reached, bool(checked.good), len(checked.fixes), [reason.name for _, reason in checked.dropped],
         )
-        text = aloud(checked, self._scenario)
-        await self.update_instructions(prompts.after(self._scenario, text))
-        self.session.say(text)
+        return aloud(checked, self._scenario)
 
     async def on_silence(self, times: int) -> None:
-        if times > 1:
+        if not self._finished:  # it is the caller who waits
+            self._silences = 0
+            self.session.reset_away_timer()
+        elif times > 1:
             await self._goodbye()
         else:
             await self.session.say(prompts.WHAT_NEXT)
@@ -272,7 +393,7 @@ class Debrief(Part):
         Args:
             call: which call the caller wants to practise
         """
-        return OtherSide(self._call, self._judge, SCENARIOS[call])
+        return practice(self._call, self._judge, call)
 
     @function_tool
     async def hang_up(self) -> None:
@@ -280,13 +401,78 @@ class Debrief(Part):
         await self._goodbye()
 
 
+class InterviewDebrief(Debrief):
+    """After an interview the answers come first, and the German follows: checking it takes longer than reading out
+    the first half. The weakest answer is remembered: the next round starts with that question."""
+
+    def __init__(
+        self,
+        call: Call,
+        judge: Judge,
+        held: Interview,
+        told: asyncio.Task[Told | None],
+        german: asyncio.Task[German | None],
+    ) -> None:
+        super().__init__(call, judge, held, told)
+        self._german = german
+
+    async def _tell_all(self) -> None:
+        self._call.weak_question = None
+        told = await self._patiently(self._review)
+        if told is None and await self._german is None:
+            await self._tell(prompts.NO_REVIEW)
+            return
+        first = await self._tell(self._spoken(told) if told else NOT_WEIGHED)
+        await first.wait_for_playout()
+        text = self._corrections(await self._patiently(self._german))
+        if first.interrupted:  # the caller has asked something: the rest comes when they want to hear it
+            await self._remember(text)
+        else:
+            await self._tell(text)
+
+    def _spoken(self, review: Told) -> str:
+        checked = check_told(review, self._call.evidence)
+        self._call.weak_question = checked.asked or None
+        log.info(
+            "interview: %d questions, longest answer %.0f s, strong=%s lack=%s dropped=%s",
+            checked.questions, checked.longest, bool(checked.strong), checked.gap and checked.gap.lack,
+            [reason.name for _, reason in checked.dropped],
+        )
+        return aloud_told(checked)
+
+    def _corrections(self, review: German | None) -> str:
+        checked = check_german(review, self._call.evidence) if review else None
+        if checked:
+            log.info("german: fixes=%d dropped=%s", len(checked.fixes), [reason.name for _, reason in checked.dropped])
+        return aloud_german(checked, self._call.weak_question)
+
+
+def practice(call: Call, judge: Judge, name: CallName) -> OtherSide:
+    """The person who picks up."""
+    if name == "interview":
+        return Interviewer(call, judge, interview.chosen())
+    return OtherSide(call, judge, SCENARIOS[name])
+
+
 def _coach_voices() -> dict[Lang, Voice]:
     return {"en": engines.voice(engines.COACH_ENGLISH), "de": engines.voice(engines.COACH_GERMAN)}
 
 
-def _sure(word: Any) -> float:
-    confidence = getattr(word, "confidence", None)
-    return float(confidence) if isinstance(confidence, (int, float)) else 1.0
+def _until_the_last_word(speech: stt.SpeechData) -> stt.SpeechData:
+    """The recogniser reports how far it has listened. How long somebody has been silent counts from the last word."""
+    end = _heard(speech.words[-1]).end if speech.words else 0.0
+    return replace(speech, end_time=end) if end else speech
+
+
+def _heard(word: Any) -> Word:
+    """A word as the recognition gives it: certain and without a time unless it says so."""
+    sure, start, end = (getattr(word, name, None) for name in ("confidence", "start_time", "end_time"))
+    return Word(
+        str(word),
+        float(sure) if isinstance(sure, (int, float)) else 1.0,
+        float(start) if isinstance(start, (int, float)) else 0.0,
+        float(end) if isinstance(end, (int, float)) else 0.0,
+    )
 
 
 async def _without_quiet_start(part: AsyncIterable[Any]) -> AsyncIterator[rtc.AudioFrame]:

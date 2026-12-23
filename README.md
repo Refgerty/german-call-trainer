@@ -1,7 +1,8 @@
 # German call trainer
 
-Practise the German phone calls you are afraid of. An AI plays the receptionist, the clerk at the city office or the
-property manager. After the goodbye you hear what to fix, and only what the program can prove you said.
+Practise the German phone calls you are afraid of. An AI plays the receptionist, the clerk at the city office, the
+property manager or the person who interviews you for a job. After the goodbye you hear what to fix, and only what the
+program can prove you said.
 
 A phone call is the hardest part of a new language: no face, no gestures, and somebody at work who has no time.
 
@@ -9,7 +10,8 @@ A phone call is the hardest part of a new language: no face, no gestures, and so
 
 ## A call
 
-1. You press **Call**. A coach asks in English which call you want: the doctor, the city office or a flat viewing.
+1. You press **Call**. A coach asks in English which call you want: the doctor, the city office, a flat viewing or a
+   job interview.
 2. It rings. Somebody picks up in German, the way people at work do: friendly, brisk, one question after the other.
    In every call one thing does not go smoothly. The doctor has nothing free this week. The clerk uses a word that
    nobody knows. The flat has many other visitors.
@@ -19,6 +21,25 @@ A phone call is the hardest part of a new language: no face, no gestures, and so
    call again, another one, or the end.
 
 The coach explains in English, the practice is in German. Nothing is recorded, and nothing you say is written to disk.
+
+## The job interview
+
+This call has no goal that you reach. What counts is what you tell, so it works differently.
+
+- You say which job it is. The interviewer picks three of nine topics, and other ones in the next round. One question
+  at a time, and never "super" or "spannend".
+- They dig. "Man sollte immer testen" is no answer, so they ask for the one case where you did it, for your own part in
+  it, for a number, for how it ended.
+- They let you think. A silence of two seconds between two sentences does not lose you the turn.
+- Afterwards the coach names one answer to practise again: the question, your words, and what was missing. No real case,
+  nothing you did yourself, no number, no ending, or an answer to another question. The next round starts with it.
+
+The model only says which answer was the weakest and why. The question comes from the call itself, the words have to be
+yours, "there was no number" is dropped if you said one, and the length of an answer is measured. The advice is written
+down in the code, one sentence for each of the five gaps.
+
+For an interview of your own, put the job, the person and the topics into a JSON file and set `INTERVIEW_FILE`. The
+fields are in `src/anruf_trainer/interview.py`, and what you leave out is taken from there.
 
 ## Why the review is short
 
@@ -71,6 +92,49 @@ had already said. Before the instructions forbade it, that happened 13 times in 
 
 The German of the other side is good, not perfect. Claude Code read 250 of its answers one by one and found one mistake,
 "einen Formular". A later run brought a sentence that nobody would say: "Da kann ich mit mehreren Interessenten kommen."
+
+**The interview.** Written interviews with one planted gap or none, each reviewed several times (`bench/interviews.py`):
+
+| | 6 interviews the instructions were adjusted to | 6 new ones (`--new`) |
+|---|---|---|
+| the right answer and the right gap, or rightly none | 22 of 24 | 21 of 21 |
+| planted mistakes in the German found | 16 of 18 | 19 of 22 |
+| false corrections | 1 | 0 |
+
+What they told and how they said it are read by two requests at the same time. One request for both took 18 seconds for
+a long interview, and 25 once (median of 6). Apart, the first half is there after 5.5 seconds and the German after 8, and
+by then the first half is still being read aloud.
+
+In `bench/interview.py` a second model plays the applicant for a whole interview. 8 of 8 came to a goodbye, after about
+ten questions. One of the first got no review, because 15 seconds were too short for it. Now it may take 35.
+
+The first version corrected good German, "das Problem ist aufgetreten" for "passiert". Now a correction may change
+endings, small words and the order, but not bring in another word for the same thing. The price: "ging" for "gehe" counts
+as another word too.
+
+Some things only showed on the line:
+
+- After a short first answer the model used a tool that nobody had asked for in 1 of 8 interviews. One of them ended
+  the interview after "Ich bin Pavel, Softwareentwickler." Now the interviewer gets a tool only if the caller's words can
+  mean it: 0 of 64 moments (`bench/tools.py`). In the phone calls it never happened, 176 moments.
+- The interviewer waited, but counted from the moment the recogniser was sure and not from the last word. So the same
+  setting gave a different patience every time.
+- An answer of 10 seconds was measured as 30. The length now comes from the times of the words.
+- "Lass dir ruhig Zeit" came while the caller was talking: after a pause in a long answer nobody had noticed that it went
+  on. Now silence means that the recogniser has not heard a word for that long.
+- "Ich muss jetzt leider auflegen" was named as the weakest answer. A goodbye is no longer part of the interview.
+- "Dort war ich allein" arrived as "Bevor ich allein", and the review missed the verb. The second recogniser had heard
+  it. Where it heard more words than the first, the word after them now counts as unsure too.
+
+How patient the interviewer is (`bench/pauses.py`, 16 answers with a silence of 1.0 to 2.5 seconds in them):
+
+| waits after the last word | spoke into a silence | the caller waits for the next question |
+|---|---|---|
+| 1.5 s | 4 of 13 | 2.5 s median |
+| 2.0 s | 1 of 16 | 3.1 s median |
+
+With 1.5 one of the four calls ended early, that was the first point above. It is set to 2.0. Three seconds feel long,
+but in a real interview that is somebody taking notes.
 
 **What the machine hears** (`bench/ears.py`). Two recognisers by Deepgram listen: Flux runs the conversation, Nova-3 only
 confirms. The same synthetic voices with a good microphone, and as they sound on a phone in a quiet room (`--phone 25`:
@@ -131,6 +195,7 @@ cents a minute, half a cent of it for the second recogniser.
   says "I found no mistake that I am sure about" and not "your German was perfect". It can still praise a sentence
   that had a small mistake in it.
 - It judges grammar and words, not pronunciation.
+- In an interview it hears whether there is a story, not whether it is true.
 - Accents of real learners are not tested. Synthetic voices speak too clearly.
 - The learners in all measurements were played by a model or written by hand. Real ones will find other gaps.
 - The page has no limit on calls per visitor. Do not put it on the open internet like this.
@@ -158,7 +223,8 @@ real then, the answers are not.
 
 | | |
 |---|---|
-| `src/anruf_trainer/scenarios.py`, `prompts.py` | the three calls, and what the voices are told |
+| `src/anruf_trainer/scenarios.py`, `prompts.py` | the three phone calls, and what the voices are told |
+| `interview.py`, `interview_review.py` | the job interview: topics, how they dig, and what may be said about an answer |
 | `agents.py` | coach, other side, review: who speaks when and which tool leads where |
 | `review.py`, `heard.py`, `judge.py` | the review and the checks it has to pass |
 | `second_ear.py` | the second recogniser, whose only job is to confirm what the first one heard |
