@@ -1,5 +1,6 @@
-# Runs only while somebody practises: started by hand, never restarted by itself.
-name: anruf-trainer
+# Your own line runs only while you practise: started by hand, never restarted by itself. A line for others comes back
+# after a crash or a reboot. Which of the two it is, and all its names and ports, comes from serve.sh.
+name: ${LINE_NAME:-anruf-trainer}
 
 x-base: &base
   image: anruf-trainer-base:1
@@ -10,17 +11,20 @@ x-base: &base
     PYTHONPATH: /app/src:/vendor
     PYTHONDONTWRITEBYTECODE: "1"
     PYTHONUNBUFFERED: "1"
+    AGENT_NAME: ${AGENT_NAME:-trainer}
+    WEB_PORT: ${WEB_PORT:-8120}
+    AGENT_PORT: ${AGENT_PORT:-8121}
     INTERVIEW_FILE: ${INTERVIEW_FILE:-}  # an interview of your own, see src/anruf_trainer/interview.py
     INTERVIEW_FILE_EN: ${INTERVIEW_FILE_EN:-}
     CALLS_PER_VISITOR: ${CALLS_PER_VISITOR:-}  # limits for an open line, see src/anruf_trainer/door.py
     CALLS_PER_DAY: ${CALLS_PER_DAY:-}
     CALL_MINUTES: ${CALL_MINUTES:-}
   volumes:
-    - /opt/voice/trainer/app:/app:ro
-    - /opt/voice/trainer/vendor:/vendor:ro
-    - /opt/voice/trainer/private:/private:ro
+    - ${CODE:-/opt/voice/trainer}/app:/app:ro
+    - ${CODE:-/opt/voice/trainer}/vendor:/vendor:ro
+    - ${PRIVATE:-/opt/voice/trainer/private}:/private:ro
   working_dir: /app
-  restart: "no"
+  restart: "${RESTART:-no}"
 
 services:
   agent:
@@ -35,7 +39,7 @@ services:
   fake-model:
     <<: *base
     profiles: [fake]
-    command: python bench/fake_model.py --first-word 0.5
+    command: python bench/fake_model.py --first-word 0.5 --port ${FAKE_PORT:-8123}
     mem_limit: 128m
     cpus: 0.5
   web:

@@ -265,6 +265,16 @@ their number, not the number. Whoever has had their calls for the day is told so
 ring to the goodbye: picked up after half a second, the greeting complete from the first word, 1.4 and 1.5 s until the coach
 answers, 2.7 to 3.0 s until the interviewer does, who waits on purpose. A real call comes on top of that with its own delay.
 
+### A line for others
+
+`deploy/serve.sh open` starts a second line next to your own, with its own ports and its own copy of the code. You can go
+on working on the trainer while other people call. It needs all three limits and a model that answers, or it does not
+start. Your own interviews stay out of it. After a crash or a reboot it comes back by itself, and `deploy/serve.sh close`
+ends it.
+
+I ran both lines at the same time and rang each of them over SIP. Then I killed the agent of the open one: 12 seconds later
+it was up again. What starts from zero after a crash of the page is the count of the calls of that day.
+
 ### Without a model
 
 `python bench/fake_model.py` gives fixed answers, and `MIND=claude` with
@@ -285,6 +295,7 @@ real then, the answers are not.
 | `minds.py`, `engines.py`, `server.py`, `web.py`, `page/` | which model, speech services, the agent process, the page with the button |
 | `door.py`, `phone.py`, `tools/phone.py` | limits for a line that is open to others, and the way in from a phone number |
 | `bench/` | the measurements above, and a free stand-in for the model |
+| `deploy/` | how it runs on a server: your own line, and one for others |
 | `demo/` | the page "Listen to a call" and a short clip, both made from a recording by `bench/record.py` |
 
 Tests: `python tools/cov.py` runs them and shows the coverage.

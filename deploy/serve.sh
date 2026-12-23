@@ -1,13 +1,33 @@
 #!/bin/bash
 # On the server:  serve.sh up [deepseek|claude|fake] | down | hold [deepseek|claude]
+#                 serve.sh open [deepseek|claude|fake] | close
 #   fake  fixed answers in the place of a model: free, for testing everything around it
 #   hold  up, and down again when the connection ends; falls back to "fake" if the service does not answer
+#   open  a second line for other people, next to your own: its own copy of the code and its own ports, without your
+#         private interviews. Needs CALLS_PER_VISITOR, CALLS_PER_DAY and CALL_MINUTES. Comes back after a reboot.
 set -euo pipefail
-FILE="$(cd "$(dirname "$0")" && pwd)/compose.yml"
-KEYS=/opt/voice/trainer/.env
-PRIVATE=${PRIVATE:-/opt/voice/trainer/private}  # interviews of your own, if there are any
-[ -f "$PRIVATE/interview.json" ] && export INTERVIEW_FILE=/private/interview.json
-[ -f "$PRIVATE/interview_en.json" ] && export INTERVIEW_FILE_EN=/private/interview_en.json
+APP="$(cd "$(dirname "$0")/.." && pwd)"
+FILE="$APP/deploy/compose.yml"
+HOME_DIR=${TRAINER_HOME:-/opt/voice/trainer}
+KEYS="$HOME_DIR/.env"
+
+own_line() {
+  export LINE_NAME=anruf-trainer AGENT_NAME=trainer WEB_PORT=8120 AGENT_PORT=8121 FAKE_PORT=8123 RESTART=no
+  export CODE="$HOME_DIR" PRIVATE="${PRIVATE:-$HOME_DIR/private}"  # interviews of your own, if there are any
+  if [ -f "$PRIVATE/interview.json" ]; then export INTERVIEW_FILE=/private/interview.json; fi
+  if [ -f "$PRIVATE/interview_en.json" ]; then export INTERVIEW_FILE_EN=/private/interview_en.json; fi
+}
+
+line_for_others() {
+  export LINE_NAME=trainer-open AGENT_NAME=trainer-open WEB_PORT=8130 AGENT_PORT=8131 FAKE_PORT=8133
+  export RESTART=unless-stopped CODE="$HOME_DIR/open" PRIVATE="$HOME_DIR/open/private" INTERVIEW_FILE= INTERVIEW_FILE_EN=
+}
+
+copy_code() { # you can go on working on the trainer while other people call
+  mkdir -p "$CODE" "$PRIVATE"
+  rsync -a --delete "$APP/" "$CODE/app/"
+  rsync -a --delete "$HOME_DIR/vendor/" "$CODE/vendor/"
+}
 
 down() { COMPOSE_PROFILES=fake docker compose -f "$FILE" down --timeout 5 >/dev/null 2>&1 || true; }
 
@@ -32,13 +52,13 @@ up() {
   local who=${1:-deepseek}
   down
   case "$who" in
-    fake) export MIND=claude MODEL_URL=http://127.0.0.1:8123 COMPOSE_PROFILES=fake ;;
+    fake) export MIND=claude MODEL_URL="http://127.0.0.1:$FAKE_PORT" COMPOSE_PROFILES=fake ;;
     deepseek | claude) export MIND=$who ;;
     *) echo "nobody is called $who"; return 2 ;;
   esac
   docker compose -f "$FILE" up -d >/dev/null 2>&1
   for _ in $(seq 60); do
-    if docker compose -f "$FILE" logs agent 2>&1 | grep -q 'registered worker' && curl -sf http://127.0.0.1:8120/health >/dev/null; then
+    if docker compose -f "$FILE" logs agent 2>&1 | grep -q 'registered worker' && curl -sf "http://127.0.0.1:$WEB_PORT/health" >/dev/null; then
       echo "ready ($who)"
       return
     fi
@@ -49,15 +69,30 @@ up() {
   return 1
 }
 
+open_for_others() {
+  local who=${1:-deepseek} state=ok
+  for limit in CALLS_PER_VISITOR CALLS_PER_DAY CALL_MINUTES; do
+    if [ -z "${!limit:-}" ]; then echo "a line for others needs $limit"; return 2; fi
+  done
+  if [ "$who" != fake ]; then state=$(asked "$who"); fi
+  if [ "$state" != ok ]; then echo "$state"; return 1; fi
+  down
+  copy_code
+  up "$who"
+}
+
 case "${1:-}" in
-  up) up "${2:-deepseek}" ;;
-  down) down ;;
+  up) own_line; up "${2:-deepseek}" ;;
+  down) own_line; down ;;
   hold)
+    own_line
     trap down EXIT HUP INT TERM
     who=${2:-deepseek}
     state=$(asked "$who")
     if [ "$state" = ok ]; then up "$who"; else echo "$state"; up fake; fi
     cat >/dev/null
     ;;
-  *) sed -n 2,4p "$0"; exit 2 ;;
+  open) line_for_others; open_for_others "${2:-deepseek}" ;;
+  close) line_for_others; down ;;
+  *) sed -n 2,7p "$0"; exit 2 ;;
 esac
