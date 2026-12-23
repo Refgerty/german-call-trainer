@@ -235,7 +235,36 @@ The page listens on localhost only. An open line needs a proxy with HTTPS in fro
 spend: `CALLS_PER_VISITOR=3 CALLS_PER_DAY=40` for the page, `CALL_MINUTES=15` for the agent. Visitors are counted by a
 keyed hash of their address, and the key is thrown away every day.
 
-Without a model: `python bench/fake_model.py` gives fixed answers, and `MIND=claude` with
+### On a phone number
+
+With [LiveKit SIP](https://docs.livekit.io/sip/) next to the server the same agent answers a real number.
+
+```mermaid
+flowchart LR
+  caller["A phone"] --> twilio["Twilio number,<br>Elastic SIP Trunk"] --> sip["LiveKit SIP"] --> room["One room<br>for each call"]
+  page["The page with<br>the button"] --> room
+  room --> flux["Flux: the words,<br>and when a turn is over"] --> mind["The model:<br>answers, reviews"]
+  room --> nova["Nova-3:<br>second opinion"] --> checks["Checks in code"]
+  flux --> checks
+  mind -- "proposes a correction" --> checks -- "only what is proven" --> voice["Voices"]
+  mind -- "answers" --> voice --> room
+```
+
+1. Buy a number at Twilio and put it on an Elastic SIP Trunk with the origination address `sip:your-server:5060`. Leave
+   recording off there: the coach says that the call is not recorded.
+2. `python tools/phone.py open +4921412345678`. Calls to this number get in, from Twilio's addresses only, and each one gets
+   a room of its own. `close` takes the number off again.
+
+Callers are counted at the same door as visitors of the page. LiveKit gives the agent a hash and the last four digits of
+their number, not the number. Whoever has had their calls for the day is told so, and the line ends.
+
+`python bench/by_phone.py` tries all this without a number: the server rings itself over SIP. One interview from the first
+ring to the goodbye: picked up after half a second, the greeting complete from the first word, 1.4 and 1.5 s until the coach
+answers, 2.7 to 3.0 s until the interviewer does, who waits on purpose. A real call comes on top of that with its own delay.
+
+### Without a model
+
+`python bench/fake_model.py` gives fixed answers, and `MIND=claude` with
 `ANTHROPIC_BASE_URL=http://127.0.0.1:8123` points the agent to it. Voices, turn taking and the way through a call are
 real then, the answers are not.
 
@@ -251,7 +280,7 @@ real then, the answers are not.
 | `listening.py` | when the last word was over, so that the silence after it is counted from there |
 | `speech.py`, `voices.py`, `sounds.py`, `tempo.py` | two languages in one answer, no silence before the first word, slower speech |
 | `minds.py`, `engines.py`, `server.py`, `web.py`, `page/` | which model, speech services, the agent process, the page with the button |
-| `door.py` | limits for a line that is open to others |
+| `door.py`, `phone.py`, `tools/phone.py` | limits for a line that is open to others, and the way in from a phone number |
 | `bench/` | the measurements above, and a free stand-in for the model |
 | `demo/` | the page "Listen to a call" and a short clip, both made from a recording by `bench/record.py` |
 

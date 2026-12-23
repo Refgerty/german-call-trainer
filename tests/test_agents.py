@@ -155,6 +155,19 @@ def test_the_first_words_say_that_it_is_an_ai():
     assert "I'm an AI" in result.said[0] and "not recorded" in result.said[0]
 
 
+@pytest.mark.parametrize("why", ["visitor", "day", "broken"])
+def test_who_may_not_practise_today_hears_why_and_the_line_ends(why):
+    async def ring():
+        session, said, closed = AgentSession(llm=Script()), [], asyncio.Event()
+        session.on("conversation_item_added", lambda event: said.append(event.item.text_content))
+        session.on("close", lambda _event: closed.set())
+        await session.start(agents.Coach(Call(), Judge(), line_open(), why))
+        await asyncio.wait_for(closed.wait(), 2)
+        return said
+
+    assert asyncio.run(ring()) == [prompts.NO_CALL[why]]
+
+
 def test_the_choice_of_a_call_leads_to_the_other_side():
     result = after("The city office, please.", model=Script({"start_practice": {"call": "office"}}))
     assert isinstance(result.part, agents.OtherSide)

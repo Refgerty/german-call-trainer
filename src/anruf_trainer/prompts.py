@@ -24,6 +24,12 @@ NO_REVIEW = "Sorry, I can't review this call right now. Do you want to try anoth
 WHAT_NEXT = "Do you want the same call again, another one, or stop here?"
 GOODBYE = "Good luck with the real call. <de>Tschüss!</de>"
 OUT_OF_ORDER = "Sorry, something is broken on my side. Please call again later. <de>Tschüss!</de>"
+_COME_BACK = "Please call again tomorrow. <de>Tschüss!</de>"
+NO_CALL = {  # somebody on the phone; the page tells its visitors itself
+    "visitor": f"Hi, this is the German call trainer. You have had your calls for today. {_COME_BACK}",
+    "day": f"Hi, this is the German call trainer. The line has had all its calls for today. {_COME_BACK}",
+    "broken": OUT_OF_ORDER,
+}
 TIME_IS_UP = "<en>That is all the time there is for one call. Thank you for practising. Goodbye.</en>"
 SILENT = (
     "The caller has been silent for some seconds and probably does not know how to say it. Give one hint for "

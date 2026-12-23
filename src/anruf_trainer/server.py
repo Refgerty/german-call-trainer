@@ -10,7 +10,7 @@ from livekit.agents import AgentServer, AgentSession, JobContext, JobProcess, cl
 from livekit.agents.voice import ConversationItemAddedEvent, room_io
 from livekit.plugins import silero
 
-from . import __version__, engines, minds
+from . import __version__, engines, minds, phone
 from .agents import SILENT_AFTER_SECONDS, Coach, end_after
 from .door import longest_call
 from .judge import judge_of
@@ -79,10 +79,12 @@ async def answer(ctx: JobContext) -> None:
     await ctx.connect()
     ready = asyncio.Event()
     ctx.room.on("local_track_subscribed", lambda _track: ready.set())
-    await ctx.wait_for_participant()
+    no_call = await phone.refused(await ctx.wait_for_participant())
     log.info("call started, version %s, %s", __version__, mind.live)
     await session.start(
-        agent=Coach(call, judge, ready), room=ctx.room, room_options=room_io.RoomOptions(delete_room_on_close=True)
+        agent=Coach(call, judge, ready, no_call),
+        room=ctx.room,
+        room_options=room_io.RoomOptions(delete_room_on_close=True),
     )
     if _LONGEST_CALL:
         limit = asyncio.create_task(end_after(session, _LONGEST_CALL))

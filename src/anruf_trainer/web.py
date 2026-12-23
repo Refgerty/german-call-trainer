@@ -6,6 +6,8 @@ Listens on localhost only. Before this faces the internet it needs a proxy with 
 from __future__ import annotations
 
 import datetime as dt
+import hmac
+import json
 import logging
 import os
 import secrets
@@ -16,7 +18,8 @@ from livekit import api
 
 from . import minds
 from .door import Door, limits_from, visitor_address
-from .names import AGENT_NAME, CALLER
+from .names import CALLER
+from .phone import one_call, signature
 
 log = logging.getLogger("anruf_trainer.web")
 
@@ -32,11 +35,9 @@ _POLICY = (
 def ticket(room: str) -> str:
     """Lets one caller into one room and calls the trainer into it."""
     grants = api.VideoGrants(room_join=True, room=room, can_publish=True, can_subscribe=True, can_publish_data=False)
-    trainer = api.RoomAgentDispatch(agent_name=AGENT_NAME)
-    config = api.RoomConfiguration(agents=[trainer], empty_timeout=20, departure_timeout=5, max_participants=2)
     token = api.AccessToken(os.environ["LIVEKIT_API_KEY"], os.environ["LIVEKIT_API_SECRET"])
     valid = dt.timedelta(minutes=_TICKET_MINUTES)
-    return token.with_identity(CALLER).with_ttl(valid).with_grants(grants).with_room_config(config).to_jwt()
+    return token.with_identity(CALLER).with_ttl(valid).with_grants(grants).with_room_config(one_call()).to_jwt()
 
 
 async def new_call(request: web.Request) -> web.Response:
@@ -48,6 +49,21 @@ async def new_call(request: web.Request) -> web.Response:
     room = f"trainer-{secrets.token_hex(8)}"
     answer = {"url": _public_url(), "ticket": ticket(room), "test": bool(os.environ.get("TEST_MODE"))}
     return web.json_response(answer, headers={"Cache-Control": "no-store"})
+
+
+async def ring(request: web.Request) -> web.Response:
+    """Somebody calls from a phone, and the agent asks whether they may."""
+    try:
+        asked = json.loads(await request.text())
+        caller, given = str(asked["caller"]), str(asked["signature"])
+    except (ValueError, KeyError, TypeError):
+        return web.Response(status=403)
+    if not hmac.compare_digest(given.encode(), signature(caller).encode()):
+        return web.Response(status=403)
+    limit = request.app[_DOOR].refuses(caller)
+    if limit:
+        log.info("a phone call is refused, the limit for one %s is reached", limit)
+    return web.json_response({"limit": limit})
 
 
 async def index(_request: web.Request) -> web.Response:
@@ -64,7 +80,7 @@ async def health(_request: web.Request) -> web.Response:
 def app() -> web.Application:
     application = web.Application()
     application[_DOOR] = Door(limits_from(os.environ))
-    application.add_routes([web.get("/", index), web.get("/health", health), web.post("/call", new_call)])
+    application.add_routes([web.get("/", index), web.get("/health", health), web.post("/call", new_call), web.post("/ring", ring)])
     application.router.add_static("/static", PAGE)
     return application
 

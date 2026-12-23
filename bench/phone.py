@@ -59,6 +59,9 @@ class Phone:
         async with aiohttp.ClientSession() as http, http.post(f"{web}/call") as response:
             response.raise_for_status()
             ticket = (await response.json())["ticket"]
+        await self.enter(livekit, ticket)
+
+    async def enter(self, livekit: str, ticket: str) -> None:
         self.room.on("track_subscribed", lambda track, *_: self._spawn(self._listen(track)))
         self.room.on("participant_attributes_changed", self._on_attributes)
         self.room.on("disconnected", lambda *_: self.closed.set())

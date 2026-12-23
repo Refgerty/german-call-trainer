@@ -33,6 +33,7 @@ from .interview_review import NOT_WEIGHED, German, Told, aloud_german, aloud_tol
 from .judge import Judge
 from .listening import Listening
 from .names import PART
+from .phone import NoCall
 from .review import Review, aloud, check
 from .scenarios import SCENARIOS, Scenario
 from .second_ear import overheard
@@ -160,15 +161,18 @@ class Part(Agent):
 class Coach(Part):
     """Picks up and finds out which call the caller wants to practise."""
 
-    def __init__(self, call: Call, judge: Judge, line_ready: asyncio.Event) -> None:
+    def __init__(self, call: Call, judge: Judge, line_ready: asyncio.Event, no_call: NoCall | None = None) -> None:
         calls = [*SCENARIOS.values(), interview.chosen(), interview.chosen_in_english()]
         super().__init__(call, judge, prompts.coach(calls), _coach_voices())
-        self._line_ready = line_ready
+        self._line_ready, self._no_call = line_ready, no_call
 
     async def on_enter(self) -> None:
         await super().on_enter()
         with contextlib.suppress(TimeoutError):  # nobody listens to the first words before that
             await asyncio.wait_for(self._line_ready.wait(), _LINE_READY_SECONDS)
+        if self._no_call:
+            await self._goodbye(prompts.NO_CALL[self._no_call])
+            return
         self.session.say(prompts.WHO_IS_THIS, allow_interruptions=False)
         self.session.say(prompts.WHICH_CALL)
 
