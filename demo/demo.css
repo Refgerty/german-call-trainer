@@ -1,0 +1,123 @@
+/* The same yellow phone booth as the trainer itself. */
+:root {
+  color-scheme: light dark;
+  --booth: #ffcc00;
+  --ink: #17150c;
+  --ground: light-dark(#ececea, #1b1b1a);
+  --paper: light-dark(#ffffff, #262624);
+  --text: light-dark(#17150c, #f1f0ea);
+  --soft: light-dark(#5d5a4e, #a9a698);
+  --rule: light-dark(#dcdad2, #3b3a36);
+  --active: light-dark(#fff3bf, #46400f);
+  --display: "DIN Alternate", Bahnschrift, system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: clamp(0rem, 4vw, 3rem);
+  background: var(--ground);
+  color: var(--text);
+  font: 1rem/1.5 system-ui, "Segoe UI", Roboto, sans-serif;
+}
+.booth, .notes, footer { width: min(64rem, 100%); margin-inline: auto; }
+.booth {
+  display: grid;
+  grid-template-columns: minmax(17rem, 2fr) 3fr;
+  border-radius: 0.75rem;
+  overflow: hidden;
+  background: var(--paper);
+}
+.panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2rem;
+  padding: 1.75rem;
+  background: var(--booth);
+  color: var(--ink);
+}
+h1, h2, .now, .clock, #play, dt { font-family: var(--display); font-weight: 700; }
+h1 { margin: 0; font-size: clamp(2rem, 4.5vw, 2.75rem); line-height: 1.02; text-wrap: balance; }
+h2 { margin: 0 0 0.5rem; font-size: 1.25rem; line-height: 1.2; }
+.lead { margin: 0.75rem 0 0; max-width: 34ch; }
+.player { display: grid; gap: 0.75rem; }
+.now { margin: 0; font-size: 1.125rem; min-height: 1.5em; }
+.clock { margin: 0; font-size: 3rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.clock small { font-size: 1rem; }
+#play {
+  min-height: 3.5rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--ink);
+  color: #fff;
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+#play:hover { background: #3a3620; }
+#seek { width: 100%; margin: 0; accent-color: var(--ink); height: 1.5rem; cursor: pointer; }
+.jumps { margin: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+.jumps button {
+  padding: 0.25rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+.paper { min-height: 0; }
+.said {
+  list-style: none;
+  margin: 0;
+  padding: 1.25rem 1rem;
+  height: clamp(24rem, 78svh, 44rem);
+  overflow-y: auto;
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+  position: relative;
+}
+.said button {
+  display: block;
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.said button:hover { background: color-mix(in srgb, var(--active) 45%, transparent); }
+.said [aria-current] { background: var(--active); }
+.speaker { display: flex; justify-content: space-between; gap: 1rem; color: var(--soft); font-size: 0.875rem; }
+.speaker b { font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.caller button { padding-left: 1.75rem; }
+.words [lang="de"] { font-weight: 600; }
+.words mark { background: none; color: inherit; text-decoration: underline wavy #c0392b 1.5px; text-underline-offset: 0.25em; }
+.gloss { display: block; color: var(--soft); font-size: 0.9375rem; }
+.notes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
+  gap: 2rem 3rem;
+  padding: 2.5rem 1.75rem 1rem;
+}
+.notes p { margin: 0 0 0.75rem; max-width: 62ch; }
+.notes ul { margin: 0; padding-left: 1.1rem; max-width: 62ch; display: grid; gap: 0.5rem; }
+dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 0.5rem 1rem; align-items: baseline; }
+dt { font-size: 1.25rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+dd { margin: 0; }
+footer { padding: 1rem 1.75rem 2rem; color: var(--soft); }
+footer a { color: inherit; margin-left: 0.75rem; white-space: nowrap; }
+@media (max-width: 46rem) {
+  body { padding: 0; }
+  .booth { border-radius: 0; grid-template-columns: 1fr; }
+  .panel { gap: 1.25rem; padding: 1.25rem; }
+  .said { height: 60svh; padding-inline: 0.5rem; }
+  .notes { padding-inline: 1.25rem; }
+  footer { padding-inline: 1.25rem; }
+  footer a { display: inline-block; margin: 0.25rem 1rem 0 0; }
+}

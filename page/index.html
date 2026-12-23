@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>German call trainer</title>
+  <link rel="stylesheet" href="/static/page.css">
+  <script src="https://cdn.jsdelivr.net/npm/livekit-client@2.26.3/dist/livekit-client.umd.js"
+          integrity="sha256-2C2dIHX9Cw37KNPwDy5hSZMvLwQonwDCnwu7GMwkbqw=" crossorigin="anonymous" defer></script>
+  <script src="/static/page.js" type="module"></script>
+</head>
+<body>
+  <main class="booth" data-state="idle">
+    <div class="panel">
+    <header>
+      <h1>German call trainer</h1>
+      <p class="lead">Practise the phone calls you are afraid of. An AI plays the other side, in German, and
+        then tells you what to fix.</p>
+    </header>
+
+    <section class="line" aria-label="Call">
+      <p class="who" id="who">Ready when you are</p>
+      <p class="clock" id="clock" aria-hidden="true">0:00</p>
+      <button type="button" id="button">Call</button>
+      <p class="note" id="note" role="status">Your browser will ask for the microphone.</p>
+    </section>
+    </div>
+
+    <section class="paper" aria-label="What was said">
+      <ol id="said" class="said">
+        <li class="empty">Three calls to choose from: the doctor, the city office, a flat viewing. Say
+          <b>help</b> whenever you are stuck.</li>
+      </ol>
+    </section>
+
+    <footer>
+      <p>You talk to an AI. The call is not recorded, and this line keeps nothing. To work, your voice goes to
+        Deepgram (EU) and the text to {mind}, which may keep it for a while. Use a made-up name.</p>
+    </footer>
+  </main>
+</body>
+</html>

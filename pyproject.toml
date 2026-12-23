@@ -1,0 +1,26 @@
+[project]
+name = "anruf-trainer"
+version = "0.1.0"
+description = "A phone line where you practise German calls and hear only the corrections it can prove."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+authors = [{ name = "Dmytro Kravets" }]
+dependencies = [
+    "aiohttp>=3.11",
+    "anthropic>=0.125",
+    "av>=14",
+    "livekit-agents==1.8.6",
+    "livekit-plugins-anthropic==1.8.6",
+    "livekit-plugins-deepgram==1.8.6",
+    "livekit-plugins-silero==1.8.6",
+    "numpy>=2.0",
+    "pydantic>=2.10",
+    "quoteguard @ git+https://github.com/Refgerty/quoteguard",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

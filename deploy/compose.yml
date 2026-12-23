@@ -1,0 +1,42 @@
+# Runs only while somebody practises: started by hand, never restarted by itself.
+name: anruf-trainer
+
+x-base: &base
+  image: anruf-trainer-base:1
+  network_mode: host
+  env_file: /opt/voice/trainer/.env
+  environment: &environment
+    MIND: ${MIND:-claude}
+    PYTHONPATH: /app/src:/vendor
+    PYTHONDONTWRITEBYTECODE: "1"
+    PYTHONUNBUFFERED: "1"
+  volumes:
+    - /opt/voice/trainer/app:/app:ro
+    - /opt/voice/trainer/vendor:/vendor:ro
+  working_dir: /app
+  restart: "no"
+
+services:
+  agent:
+    <<: *base
+    command: python -m anruf_trainer.server start
+    environment:
+      <<: *environment
+      ANTHROPIC_BASE_URL: ${MODEL_URL:-https://api.anthropic.com}
+    mem_limit: 2g
+    cpus: 3
+  # Only for tests: serve.sh up fake
+  fake-model:
+    <<: *base
+    profiles: [fake]
+    command: python bench/fake_model.py --first-word 0.5
+    mem_limit: 128m
+    cpus: 0.5
+  web:
+    <<: *base
+    command: python -m anruf_trainer.web
+    environment:
+      <<: *environment
+      TEST_MODE: ${MODEL_URL:-}
+    mem_limit: 256m
+    cpus: 0.5

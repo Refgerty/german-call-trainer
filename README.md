@@ -1,0 +1,177 @@
+# German call trainer
+
+Practise the German phone calls you are afraid of. An AI plays the receptionist, the clerk at the city office or the
+property manager. After the goodbye you hear what to fix, and only what the program can prove you said.
+
+A phone call is the hardest part of a new language: no face, no gestures, and somebody at work who has no time.
+
+**[Listen to a whole call](https://refgerty.github.io/german-call-trainer/)**, with every word, every wait and what went wrong in it.
+
+## A call
+
+1. You press **Call**. A coach asks in English which call you want: the doctor, the city office or a flat viewing.
+2. It rings. Somebody picks up in German, the way people at work do: friendly, brisk, one question after the other.
+   In every call one thing does not go smoothly. The doctor has nothing free this week. The clerk uses a word that
+   nobody knows. The flat has many other visitors.
+3. You are stuck? Say **help me** or **Hilfe**. You get one sentence you could say, and the call goes on. Ask for it and
+   the other side speaks more slowly.
+4. After the goodbye the coach reads a short review: one thing that was good and at most three to fix. Then the same
+   call again, another one, or the end.
+
+The coach explains in English, the practice is in German. Nothing is recorded, and nothing you say is written to disk.
+
+## Why the review is short
+
+A learner believes the trainer. A correction of something they never said is worse than no correction. So the model
+only proposes, and code decides. A correction is read aloud only if all of this is true:
+
+- The quoted words are in the caller's own turn ([quoteguard](https://github.com/Refgerty/quoteguard)), not in what the
+  other side said.
+- Two different recognisers wrote down these words, and the first one was sure about them.
+- The better version sounds different. "Mittwochs" and "mittwochs" are the same on the phone.
+- It is short enough to be followed by ear.
+
+If nothing is left, the coach says that it found no mistake it is sure about.
+
+## What was measured
+
+On 22 and 23 December 2026, with synthetic voices and written calls. No learner has used it yet.
+
+The model behind it is DeepSeek V4.1 Flash, for the conversation and for the review. The same code runs with Claude
+(`MIND=claude`), but only the review has been measured with it.
+
+**The review** (`bench/run_review.py --runs 4`). Written calls with planted mistakes, and calls in good German. Each one
+was reviewed four times.
+
+| | 18 calls the instructions were adjusted to | 6 new calls (`--new`) |
+|---|---|---|
+| planted mistakes found | 64 of 64 | 36 of 36 |
+| calls in good German with a false correction | 0 of 44 | 0 of 12 |
+| "Did you get what you called for?" judged right | 72 of 72 | 24 of 24 |
+| time until the review is there | 2.5 s median, 8.2 s at most | 2.5 s median, 5.6 s at most |
+
+The right column counts: those calls were written after the last change to the instructions. They are only six, and they
+were text. So this says how good the review is when the machine heard everything right. The new calls caught one bug: a
+new rule in the code, the same mistake is read only once, threw out 4 of the 36. The rule was repaired and all 36 came
+back.
+
+One of more than 300 reviews that evening took 17.9 seconds. After 7 seconds the coach says that it is still reading,
+after 15 it gives up and offers another call.
+
+Without the short thinking phase of the model the review was twice as fast, but it corrected good German in 4 of 24
+calls. Claude Sonnet 5.6, one run with an earlier version of the instructions: 15 of 15 found, no false correction,
+2.1 s median.
+
+**The conversation.** `bench/talk.py` puts the model into 40 moments of a call (stuck, silent, wants to stop, asks for
+something else, is in real danger) and checks in code which tool it used, which language it spoke and how long it
+talked: 77 of 80 answers as told. Two of the others were one sentence too long, one asked for something it had been told.
+First word after 0.4 s median, 0.85 s at most. In `bench/whole.py` a second model
+plays the learner: 12 of 12 calls came to a goodbye and a review, and the other side never asked for something the caller
+had already said. Before the instructions forbade it, that happened 13 times in 24 calls.
+
+The German of the other side is good, not perfect. Claude Code read 250 of its answers one by one and found one mistake,
+"einen Formular". A later run brought a sentence that nobody would say: "Da kann ich mit mehreren Interessenten kommen."
+
+**What the machine hears** (`bench/ears.py`). Two recognisers by Deepgram listen: Flux runs the conversation, Nova-3 only
+confirms. The same synthetic voices with a good microphone, and as they sound on a phone in a quiet room (`--phone 25`:
+300 to 3400 Hz, a mobile codec, some noise):
+
+| | microphone | phone |
+|---|---|---|
+| sentences with a mistake: Flux wrote the mistake down | 24 of 40 | 27 of 40 |
+| both wrote it down, so the review can use it | 21 of 40 | 23 of 40 |
+| correct sentences: Flux wrote down a word that nobody said | 7 of 68 | 10 of 68 |
+| both wrote down the same wrong word | 2 of 68 | 2 of 68 |
+| short answers ("Nein.", "Hilfe.", "Um neun.") understood by Flux | 22 of 22 | 22 of 22 |
+| English during the German call ("What does that mean?") understood by Flux | 18 of 18 | 12 of 18 |
+
+The lost mistakes came back corrected, mostly endings: "ein Termin" turns into "einen Termin". Wrong word order, wrong
+words and most wrong verbs came through. Two of the four wrong words that both wrote down are "gerne" for "gern".
+
+Two things were changed because of the phone sound:
+
+- Told to expect German and English, Flux took "Nein" for "nine" and "Hilfe" for "Yes": 12 of 22 short answers. During
+  the German call it now expects German only. The price is the last row of the table. "Help me" gets through.
+- "Mittwoch in zwei Wochen" arrived as "Mit Wochen zwei Wochen", and the review corrected the caller for it. That
+  happened in two of the first three calls at phone quality. Now Nova-3 listens to the same audio, and what it wrote
+  down differently counts as not heard. Both calls are in `bench/calls.py`.
+
+And one thing because of a recording. In the next 19 whole calls the trainer corrected 12 things, and the script said
+that the caller had really said all 12. Listening to one of the calls showed that it was 11. The caller had asked "Muss
+ich auch ein Formular ausfüllen?", Flux had lost the "Muss" between two turns, and the trainer told the caller to add it.
+All the quoted words were in the call, so the script saw nothing wrong. Now a word that only Nova-3 heard makes the words
+next to the gap unsure, and `bench/line.py` also counts a correction as wrong if the caller had already said the better
+version. Since then: 15 calls at phone quality, 10 corrections, all of real mistakes.
+
+**When is a turn over?** A learner stops in the middle of a sentence to look for a word. The recogniser says how sure
+it is that the turn has ended, and the trainer picks the limit:
+
+| Limit | Median wait | Longest wait | Sentences with a 1.2 s pause that were cut off |
+|---|---|---|---|
+| 0.6 | 0.56 s | 1.62 s | 4 of 4 |
+| 0.7 | 0.72 s | 2.70 s | 3 of 4 |
+| 0.8 | 1.06 s | 2.94 s | 1 of 4 |
+
+The coach uses 0.6, the other side 0.8. That costs half a second per answer and lets people finish. That is with a
+microphone. At phone quality the recogniser is sure sooner: 0.40 s median at 0.8, the longest wait stays at 3 s.
+
+**How long the caller waits** (`bench/line.py`, three calls at the same time, twice, measured at the caller's end from
+the last sound of the question to the first sound of the answer): the other side 1.29 s median, 2.46 s at most with a
+microphone, 1.24 s and 1.82 s at phone quality, 30 answers each. In the 15 recorded calls, coach included: 1.29 s median,
+2.24 s at most, 108 answers. Most of it is the time until the recogniser is sure
+that the learner has finished.
+
+**What a call costs.** About 0.1 cents for the model, counted in tokens of text calls at the price of December 2026. On
+the line it is a little more, because an answer is sometimes started twice. Speech recognition and voices cost 2.5 to 3.9
+cents a minute, half a cent of it for the second recogniser.
+
+## What it can't do
+
+- It can't hear every mistake. About half of them are lost before the review sees them, mostly wrong endings. The coach
+  says "I found no mistake that I am sure about" and not "your German was perfect". It can still praise a sentence
+  that had a small mistake in it.
+- It judges grammar and words, not pronunciation.
+- Accents of real learners are not tested. Synthetic voices speak too clearly.
+- The learners in all measurements were played by a model or written by hand. Real ones will find other gaps.
+- The page has no limit on calls per visitor. Do not put it on the open internet like this.
+
+## Run it
+
+You need a [LiveKit](https://docs.livekit.io) server, a Deepgram key and a key for DeepSeek or Claude.
+
+```bash
+pip install -e .
+export LIVEKIT_URL=... LIVEKIT_API_KEY=... LIVEKIT_API_SECRET=... DEEPGRAM_API_KEY=...
+export MIND=deepseek DEEPSEEK_API_KEY=...       # or MIND=claude ANTHROPIC_API_KEY=...
+python -m anruf_trainer.server start      # the agent
+python -m anruf_trainer.web               # the page, http://localhost:8120
+```
+
+What the caller says goes to the model as text. DeepSeek keeps its data in China and may use it for training, so the
+page names the service it runs with. Think about that before you let other people call.
+
+Without a model: `python bench/fake_model.py` gives fixed answers, and `MIND=claude` with
+`ANTHROPIC_BASE_URL=http://127.0.0.1:8123` points the agent to it. Voices, turn taking and the way through a call are
+real then, the answers are not.
+
+## Files
+
+| | |
+|---|---|
+| `src/anruf_trainer/scenarios.py`, `prompts.py` | the three calls, and what the voices are told |
+| `agents.py` | coach, other side, review: who speaks when and which tool leads where |
+| `review.py`, `heard.py`, `judge.py` | the review and the checks it has to pass |
+| `second_ear.py` | the second recogniser, whose only job is to confirm what the first one heard |
+| `speech.py`, `voices.py`, `sounds.py`, `tempo.py` | two languages in one answer, no silence before the first word, slower speech |
+| `minds.py`, `engines.py`, `server.py`, `web.py`, `page/` | which model, speech services, the agent process, the page with the button |
+| `bench/` | the measurements above, and a free stand-in for the model |
+| `demo/` | the page "Listen to a call" and a short clip, both made from a recording by `bench/record.py` |
+
+Tests: `python tools/cov.py` runs them and shows the coverage.
+
+## How it was built
+
+With Claude Code, which wrote the code and the tests. Every number above comes from a script in `bench/`.
+Where the parts come from is in [PROVENANCE.md](PROVENANCE.md).
+
+MIT, see [LICENSE](LICENSE).

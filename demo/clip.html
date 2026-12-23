@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1080px; height: 1350px; background: #fff; color: #17150c; display: grid; grid-template-rows: 308px 1fr auto;
+    font: 40px/1.35 system-ui, sans-serif; overflow: hidden; }
+  header { background: #ffcc00; padding: 56px 72px 0; }
+  h1, .speaker, .card { font-family: "DIN Alternate", system-ui, sans-serif; font-weight: 700; }
+  h1 { font-size: 76px; line-height: 1.05; text-wrap: balance; }
+  main { padding: 72px; display: flex; flex-direction: column; gap: 28px; }
+  .caller main { background: #fff3bf; }
+  .speaker { font-size: 40px; display: flex; justify-content: space-between; align-items: baseline; gap: 32px; color: #5d5a4e; }
+  .speaker b { font-variant-numeric: tabular-nums; color: #17150c; }
+  .words { line-height: 1.25; text-wrap: pretty; }
+  .words [lang="de"] { font-weight: 700; }
+  .words mark { background: none; color: inherit; text-decoration: underline wavy #c0392b 5px; text-underline-offset: 0.22em; }
+  .gloss { color: #5d5a4e; font-size: 42px; }
+  .card { margin: auto; font-size: 84px; }
+  footer { padding: 0 72px 56px; color: #5d5a4e; font-size: 30px; }
+  .caller footer { background: #fff3bf; }
+</style>
+<body class="{side}">
+  <header><h1>{title}</h1></header>
+  <main>{body}</main>
+  <footer>{note}</footer>
+</body>
+</html>

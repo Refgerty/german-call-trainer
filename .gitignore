@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.server
+*.command
+demo/out/
+demo/recordings/

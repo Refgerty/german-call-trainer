@@ -1,0 +1,74 @@
+{
+ "who_calls": "Lucia Marin wants to see a flat",
+ "facts": [
+  [
+   "15 calls",
+   "at phone quality since the last change. This is one of them, picked because a lot happens in it."
+  ],
+  [
+   "1.3 s",
+   "median wait for an answer, 2.2 s at most (108 answers)"
+  ],
+  [
+   "10 of 10",
+   "corrections were of mistakes the caller really made"
+  ],
+  [
+   "23 of 40",
+   "mistakes get through the speech recognition at phone quality. The others arrive already repaired, so the coach can't see them."
+  ],
+  [
+   "0",
+   "real learners have used it so far. Accents are not tested."
+  ]
+ ],
+ "wrong": [
+  "The recogniser wrote down “Frank, mü Schwester” for “Krankenschwester”, so Frau Brandt asks again. That is what she should do.",
+  "It wrote down “Hamtikatenstraße” for “Danke, Gartenstraße”, so she corrects an address the caller had right. And Frau Marin becomes Frau Marvin.",
+  "The caller said “ein Termin”. It arrived as “einen Termin”, and the coach praises a sentence that had a mistake in it."
+ ],
+ "how": [
+  "LiveKit carries the call. Deepgram Flux listens and decides when the caller has finished, DeepSeek V4.1 Flash decides what to say, Deepgram Aura-2 says it.",
+  "After the goodbye the model proposes corrections, and code decides which ones are read out. The quoted words must be in the caller's own turn, and a second recogniser must have heard the same words. One correction got past both: a word had been lost between two turns, and the coach told the caller to add it. I found it by listening to a recording. Now a gap like that makes the words next to it unsure."
+ ],
+ "clip": {
+  "title": "A phone call with my German voice agent",
+  "note": "The caller is a second AI that makes mistakes on purpose. No real person was recorded.",
+  "parts": [
+   [
+    24.4,
+    41.7
+   ],
+   [
+    59.0,
+    75.5
+   ],
+   [
+    138.6,
+    173.45
+   ]
+  ],
+  "changes": [
+   146.1,
+   155.25,
+   164.15
+  ]
+ },
+ "english": {
+  "Hausverwaltung Brandt, guten Tag, was kann ich für Sie tun?": "Brandt property management, hello, what can I do for you?",
+  "Guten Tag. Ich habe eine Anzeige gesehen für eine Wohnung mit zwei Zimmer. Ich möchte gern ein Termin für eine Besichtigung.": "Hello. I saw an ad for a flat with two rooms. I would like an appointment for a viewing.",
+  "Gern. Die Wohnung ist sehr gefragt, das sage ich Ihnen gleich. Wie ist Ihr Name?": "Of course. A lot of people want this flat, I'll tell you that right away. What is your name?",
+  "Mein Name ist Lucia Marin. Ich wohne allein und ich habe keine Tiere.": "My name is Lucia Marin. I live alone and I have no pets.",
+  "Danke, Frau Marvin. Und was arbeiten Sie?": "Thank you, Ms Marvin. And what is your job?",
+  "Ich bin Krankenschwester. Ich arbeite in ein Krankenhaus.": "I am a nurse. I work in a hospital.",
+  "Wie bitte? Können Sie das noch einmal sagen, was Sie arbeiten?": "Sorry? Could you say that again, what your job is?",
+  "Ich bin Krankenschwester. Ich arbeite in ein Krankenhaus, in der Stadt.": "I am a nurse. I work in a hospital, in the city.",
+  "Danke. Die Besichtigung ist am Samstag um elf Uhr mit mehreren Interessenten, oder am Montag um achtzehn Uhr allein. Was passt Ihnen besser?": "Thank you. The viewing is on Saturday at eleven with several other people, or on Monday at six in the evening on your own. Which suits you better?",
+  "Samstag um elf Uhr passt mir gut. Ich komme gern zu die Besichtigung.": "Saturday at eleven suits me. I'll be glad to come to the viewing.",
+  "Sehr gut, dann trage ich Sie ein. Die Adresse ist Gartenstraße zwölf, dritter Stock ohne Aufzug.": "Very good, I'll put you down. The address is Gartenstraße 12, third floor, no lift.",
+  "Danke, Gartenstraße zwölf, dritter Stock. Ich bin dann am Samstag um elf Uhr da.": "Thank you, Gartenstraße 12, third floor. I'll be there on Saturday at eleven.",
+  "Nein, Gartenstraße zwölf. Gartenstraße, dritter Stock. Samstag um elf Uhr, dann bis Samstag.": "No, Gartenstraße 12. Gartenstraße, third floor. Saturday at eleven, see you on Saturday.",
+  "Ja, Gartenstraße zwölf, dritter Stock, Samstag um elf Uhr. Danke, auf Wiederhören.": "Yes, Gartenstraße 12, third floor, Saturday at eleven. Thank you, goodbye.",
+  "Auf Wiederhören, Frau Marvin.": "Goodbye, Ms Marvin."
+ }
+}

@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Listen to a call: German call trainer</title>
+  <meta name="description" content="A whole phone call with a German voice agent: the sound, every word, and how long each answer took.">
+  <style>/* The same yellow phone booth as the trainer itself. */
+:root {
+  color-scheme: light dark;
+  --booth: #ffcc00;
+  --ink: #17150c;
+  --ground: light-dark(#ececea, #1b1b1a);
+  --paper: light-dark(#ffffff, #262624);
+  --text: light-dark(#17150c, #f1f0ea);
+  --soft: light-dark(#5d5a4e, #a9a698);
+  --rule: light-dark(#dcdad2, #3b3a36);
+  --active: light-dark(#fff3bf, #46400f);
+  --display: "DIN Alternate", Bahnschrift, system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: clamp(0rem, 4vw, 3rem);
+  background: var(--ground);
+  color: var(--text);
+  font: 1rem/1.5 system-ui, "Segoe UI", Roboto, sans-serif;
+}
+.booth, .notes, footer { width: min(64rem, 100%); margin-inline: auto; }
+.booth {
+  display: grid;
+  grid-template-columns: minmax(17rem, 2fr) 3fr;
+  border-radius: 0.75rem;
+  overflow: hidden;
+  background: var(--paper);
+}
+.panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2rem;
+  padding: 1.75rem;
+  background: var(--booth);
+  color: var(--ink);
+}
+h1, h2, .now, .clock, #play, dt { font-family: var(--display); font-weight: 700; }
+h1 { margin: 0; font-size: clamp(2rem, 4.5vw, 2.75rem); line-height: 1.02; text-wrap: balance; }
+h2 { margin: 0 0 0.5rem; font-size: 1.25rem; line-height: 1.2; }
+.lead { margin: 0.75rem 0 0; max-width: 34ch; }
+.player { display: grid; gap: 0.75rem; }
+.now { margin: 0; font-size: 1.125rem; min-height: 1.5em; }
+.clock { margin: 0; font-size: 3rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.clock small { font-size: 1rem; }
+#play {
+  min-height: 3.5rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--ink);
+  color: #fff;
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+#play:hover { background: #3a3620; }
+#seek { width: 100%; margin: 0; accent-color: var(--ink); height: 1.5rem; cursor: pointer; }
+.jumps { margin: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+.jumps button {
+  padding: 0.25rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+.paper { min-height: 0; }
+.said {
+  list-style: none;
+  margin: 0;
+  padding: 1.25rem 1rem;
+  height: clamp(24rem, 78svh, 44rem);
+  overflow-y: auto;
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+  position: relative;
+}
+.said button {
+  display: block;
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.said button:hover { background: color-mix(in srgb, var(--active) 45%, transparent); }
+.said [aria-current] { background: var(--active); }
+.speaker { display: flex; justify-content: space-between; gap: 1rem; color: var(--soft); font-size: 0.875rem; }
+.speaker b { font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.caller button { padding-left: 1.75rem; }
+.words [lang="de"] { font-weight: 600; }
+.words mark { background: none; color: inherit; text-decoration: underline wavy #c0392b 1.5px; text-underline-offset: 0.25em; }
+.gloss { display: block; color: var(--soft); font-size: 0.9375rem; }
+.notes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
+  gap: 2rem 3rem;
+  padding: 2.5rem 1.75rem 1rem;
+}
+.notes p { margin: 0 0 0.75rem; max-width: 62ch; }
+.notes ul { margin: 0; padding-left: 1.1rem; max-width: 62ch; display: grid; gap: 0.5rem; }
+dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 0.5rem 1rem; align-items: baseline; }
+dt { font-size: 1.25rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+dd { margin: 0; }
+footer { padding: 1rem 1.75rem 2rem; color: var(--soft); }
+footer a { color: inherit; margin-left: 0.75rem; white-space: nowrap; }
+@media (max-width: 46rem) {
+  body { padding: 0; }
+  .booth { border-radius: 0; grid-template-columns: 1fr; }
+  .panel { gap: 1.25rem; padding: 1.25rem; }
+  .said { height: 60svh; padding-inline: 0.5rem; }
+  .notes { padding-inline: 1.25rem; }
+  footer { padding-inline: 1.25rem; }
+  footer a { display: inline-block; margin: 0.25rem 1rem 0 0; }
+}
+</style>
+</head>
+<body>
+  <main class="booth">
+    <div class="panel">
+      <header>
+        <h1>Listen to a call</h1>
+        <p class="lead">People learning German are afraid of the phone. Here they can practise: an AI picks up, asks
+          its questions in German, and afterwards tells the caller what to fix.</p>
+      </header>
+      <section class="player" aria-label="Recording">
+        <p class="now" id="now">Lucia Marin wants to see a flat</p>
+        <p class="clock"><span id="clock">0:00</span> <small>of 3:02</small></p>
+        <audio id="sound" preload="metadata" src="flat.m4a"></audio>
+        <button type="button" id="play">Play the call</button>
+        <input type="range" id="seek" min="0" max="182.7" step="0.1" value="0" aria-label="Position in the call">
+        <p class="jumps"><button type="button" data-at="20.9">The phone rings</button><button type="button" data-at="134.2">The review</button></p>
+      </section>
+    </div>
+    <section class="paper" aria-label="What was said">
+      <ol class="said" id="said"><li class="coach"><button type="button" data-at="1.2" data-who="Coach"><span class="speaker">Coach </span><span class="words"><span lang="en">Hi, this is the German call trainer. I&#x27;m an AI, and this call is not recorded.</span></span></button></li><li class="coach"><button type="button" data-at="5.76" data-who="Coach"><span class="speaker">Coach </span><span class="words"><span lang="en">Which call do you want to practise: the doctor, the city office, or a flat viewing?</span></span></button></li><li class="caller"><button type="button" data-at="11.28" data-who="Caller"><span class="speaker">Caller <b>answered after 1.5 s</b></span><span class="words"><span lang="en">A flat viewing.</span></span></button></li><li class="coach"><button type="button" data-at="14.13" data-who="Coach"><span class="speaker">Coach </span><span class="words"><span lang="en">You saw an ad for a flat with two rooms. Call the property manager and get a viewing. If you get stuck, say: help me. Use a made-up name. It&#x27;s ringing.</span></span></button></li><li class="other"><button type="button" data-at="24.94" data-who="Frau Brandt"><span class="speaker">Frau Brandt </span><span class="words"><span lang="de">Hausverwaltung Brandt, guten Tag, was kann ich für Sie tun?</span></span><span class="gloss" lang="en">Brandt property management, hello, what can I do for you?</span></button></li><li class="caller"><button type="button" data-at="33.43" data-who="Caller"><span class="speaker">Caller <b>answered after 1.8 s</b></span><span class="words"><span lang="de">Guten Tag. Ich habe eine Anzeige gesehen für eine Wohnung <mark>mit zwei Zimmer</mark>. Ich möchte gern ein Termin für eine Besichtigung.</span></span><span class="gloss" lang="en">Hello. I saw an ad for a flat with two rooms. I would like an appointment for a viewing.</span></button></li><li class="other"><button type="button" data-at="41.96" data-who="Frau Brandt"><span class="speaker">Frau Brandt </span><span class="words"><span lang="de">Gern. Die Wohnung ist sehr gefragt, das sage ich Ihnen gleich. Wie ist Ihr Name?</span></span><span class="gloss" lang="en">Of course. A lot of people want this flat, I&#x27;ll tell you that right away. What is your name?</span></button></li><li class="caller"><button type="button" data-at="48.49" data-who="Caller"><span class="speaker">Caller <b>answered after 1.5 s</b></span><span class="words"><span lang="de">Mein Name ist Lucia Marin. Ich wohne allein und ich habe keine Tiere.</span></span><span class="gloss" lang="en">My name is Lucia Marin. I live alone and I have no pets.</span></button></li><li class="other"><button type="button" data-at="54.77" data-who="Frau Brandt"><span class="speaker">Frau Brandt </span><span class="words"><span lang="de">Danke, Frau Marvin. Und was arbeiten Sie?</span></span><span class="gloss" lang="en">Thank you, Ms Marvin. And what is your job?</span></button></li><li class="caller"><button type="button" data-at="59.12" data-who="Caller"><span class="speaker">Caller <b>answered after 1.2 s</b></span><span class="words"><span lang="de">Ich bin Krankenschwester. Ich arbeite <mark>in ein Krankenhaus</mark>.</span></span><span class="gloss" lang="en">I am a nurse. I work in a hospital.</span></button></li><li class="other"><button type="button" data-at="63.59" data-who="Frau Brandt"><span class="speaker">Frau Brandt </span><span class="words"><span lang="de">Wie bitte? Können Sie das noch einmal sagen, was Sie arbeiten?</span></span><span class="gloss" lang="en">Sorry? Could you say that again, what your job is?</span></button></li><li class="caller"><button type="button" data-at="69.79" data-who="Caller"><span class="speaker">Caller <b>answered after 1.4 s</b></span><span class="words"><span lang="de">Ich bin Krankenschwester. Ich arbeite <mark>in ein Krankenhaus</mark>, in der Stadt.</span></span><span class="gloss" lang="en">I am a nurse. I work in a hospital, in the city.</span></button></li><li class="other"><button type="button" data-at="75.84" data-who="Frau Brandt"><span class="speaker">Frau Brandt </span><span class="words"><span lang="de">Danke. Die Besichtigung ist am Samstag um elf Uhr mit mehreren Interessenten, oder am Montag um achtzehn Uhr allein. Was passt Ihnen besser?</span></span><span class="gloss" lang="en">Thank you. The viewing is on Saturday at eleven with several other people, or on Monday at six in the evening on your own. Which suits you better?</span></button></li><li class="caller"><button type="button" data-at="87.63" data-who="Caller"><span class="speaker">Caller <b>answered after 1.3 s</b></span><span class="words"><span lang="de">Samstag um elf Uhr passt mir gut. Ich komme gern <mark>zu die Besichtigung</mark>.</span></span><span class="gloss" lang="en">Saturday at eleven suits me. I&#x27;ll be glad to come to the viewing.</span></button></li><li class="other"><button type="button" data-at="92.98" data-who="Frau Brandt"><span class="speaker">Frau Brandt </span><span class="words"><span lang="de">Sehr gut, dann trage ich Sie ein. Die Adresse ist Gartenstraße zwölf, dritter Stock ohne Aufzug.</span></span><span class="gloss" lang="en">Very good, I&#x27;ll put you down. The address is Gartenstraße 12, third floor, no lift.</span></button></li><li class="caller"><button type="button" data-at="104.35" data-who="Caller"><span class="speaker">Caller <b>answered after 1.1 s</b></span><span class="words"><span lang="de">Danke, Gartenstraße zwölf, dritter Stock. Ich bin dann am Samstag um elf Uhr da.</span></span><span class="gloss" lang="en">Thank you, Gartenstraße 12, third floor. I&#x27;ll be there on Saturday at eleven.</span></button></li><li class="other"><button type="button" data-at="111.55" data-who="Frau Brandt"><span class="speaker">Frau Brandt </span><span class="words"><span lang="de">Nein, Gartenstraße zwölf. Gartenstraße, dritter Stock. Samstag um elf Uhr, dann bis Samstag.</span></span><span class="gloss" lang="en">No, Gartenstraße 12. Gartenstraße, third floor. Saturday at eleven, see you on Saturday.</span></button></li><li class="caller"><button type="button" data-at="124.03" data-who="Caller"><span class="speaker">Caller <b>answered after 1.2 s</b></span><span class="words"><span lang="de">Ja, Gartenstraße zwölf, dritter Stock, Samstag um elf Uhr. Danke, auf Wiederhören.</span></span><span class="gloss" lang="en">Yes, Gartenstraße 12, third floor, Saturday at eleven. Thank you, goodbye.</span></button></li><li class="other"><button type="button" data-at="131.1" data-who="Frau Brandt"><span class="speaker">Frau Brandt </span><span class="words"><span lang="de">Auf Wiederhören, Frau Marvin.</span></span><span class="gloss" lang="en">Goodbye, Ms Marvin.</span></button></li><li class="coach"><button type="button" data-at="134.18" data-who="Coach"><span class="speaker">Coach </span><span class="words"><span lang="en">That was your call. Give me a moment to go through your sentences.</span></span></button></li><li class="coach"><button type="button" data-at="139.18" data-who="Coach"><span class="speaker">Coach </span><span class="words"><span lang="en">Well done, you have your viewing.</span><br><span lang="en">This was good: </span><span lang="de">Ich möchte gern einen Termin für eine Besichtigung.</span><span lang="en"> Polite and clear request for an appointment.</span><br><span lang="en">Three things to fix.</span><br><span lang="en">First: I heard </span><span lang="de">Zu die Besichtigung.</span><span lang="en"> Better: </span><span lang="de">Zu der Besichtigung.</span><span lang="en"> After </span><span lang="de">zu</span><span lang="en">, the feminine article is </span><span lang="de">der</span><span lang="en">.</span><br><span lang="en">Second: I heard </span><span lang="de">In ein Krankenhaus.</span><span lang="en"> Better: </span><span lang="de">In einem Krankenhaus.</span><span lang="en"> </span><span lang="de">in</span><span lang="en"> for a place needs the dative </span><span lang="de">einem</span><span lang="en">.</span><br><span lang="en">Third: I heard </span><span lang="de">Mit zwei Zimmer.</span><span lang="en"> Better: </span><span lang="de">Mit zwei Zimmern.</span><span lang="en"> After </span><span lang="de">mit</span><span lang="en">, the plural noun takes </span><span lang="de">-n</span><span lang="en">.</span><br><span lang="en">Do you want the same call again, another one, or stop here?</span></span></button></li><li class="caller"><button type="button" data-at="176.84" data-who="Caller"><span class="speaker">Caller </span><span class="words"><span lang="en">Stop here, thank you.</span></span></button></li><li class="coach"><button type="button" data-at="178.68" data-who="Coach"><span class="speaker">Coach </span><span class="words"><span lang="en">Good luck with the real call. </span><span lang="de">Tschüss!</span></span></button></li></ol>
+    </section>
+  </main>
+
+  <article class="notes">
+    <section>
+      <h2>What you hear</h2>
+      <p>The caller is not a person. A second AI plays someone at level A2 to B1 and makes typical mistakes on purpose.
+        Its voice goes through a phone filter: 300 to 3400 Hz, a mobile codec, some noise. Nothing was cut,
+        only the volume was raised.</p>
+      <p>The number next to each caller line is the wait: from the last sound of the caller to the first sound of the
+        answer.</p>
+    </section>
+    <section>
+      <h2>What was measured</h2>
+      <dl><dt>15 calls</dt><dd>at phone quality since the last change. This is one of them, picked because a lot happens in it.</dd><dt>1.3 s</dt><dd>median wait for an answer, 2.2 s at most (108 answers)</dd><dt>10 of 10</dt><dd>corrections were of mistakes the caller really made</dd><dt>23 of 40</dt><dd>mistakes get through the speech recognition at phone quality. The others arrive already repaired, so the coach can&#x27;t see them.</dd><dt>0</dt><dd>real learners have used it so far. Accents are not tested.</dd></dl>
+    </section>
+    <section>
+      <h2>What went wrong here</h2>
+      <ul><li>The recogniser wrote down “Frank, mü Schwester” for “Krankenschwester”, so Frau Brandt asks again. That is what she should do.</li><li>It wrote down “Hamtikatenstraße” for “Danke, Gartenstraße”, so she corrects an address the caller had right. And Frau Marin becomes Frau Marvin.</li><li>The caller said “ein Termin”. It arrived as “einen Termin”, and the coach praises a sentence that had a mistake in it.</li></ul>
+    </section>
+    <section>
+      <h2>How it works</h2>
+      <p>LiveKit carries the call. Deepgram Flux listens and decides when the caller has finished, DeepSeek V4.1 Flash decides what to say, Deepgram Aura-2 says it.</p><p>After the goodbye the model proposes corrections, and code decides which ones are read out. The quoted words must be in the caller&#x27;s own turn, and a second recogniser must have heard the same words. One correction got past both: a word had been lost between two turns, and the coach told the caller to add it. I found it by listening to a recording. Now a gap like that makes the words next to it unsure.</p>
+    </section>
+  </article>
+
+  <footer>
+    <p>Built by Dmytro Kravets, Leverkusen, Germany.
+      <a href="https://github.com/Refgerty">GitHub</a>
+      <a href="https://www.linkedin.com/in/dmytro-kravets-b27330332/">LinkedIn</a>
+      <a href="mailto:dmytro.kravets.17@gmail.com">dmytro.kravets.17@gmail.com</a></p>
+  </footer>
+  <script>const sound = document.getElementById("sound");
+const play = document.getElementById("play");
+const seek = document.getElementById("seek");
+const clock = document.getElementById("clock");
+const now = document.getElementById("now");
+const said = document.getElementById("said");
+const lines = [...said.querySelectorAll("button")].map((button) => ({ button, at: Number(button.dataset.at) }));
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+
+const asTime = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+
+function keepInView(button) {
+  const top = button.offsetTop - said.clientHeight / 3;
+  said.scrollTo({ top, behavior: calm.matches ? "auto" : "smooth" });
+}
+
+function show() {
+  const at = sound.currentTime;
+  clock.textContent = asTime(at);
+  seek.value = at;
+  seek.setAttribute("aria-valuetext", asTime(at));
+  const current = lines.findLast((line) => line.at <= at + 0.05);
+  for (const line of lines) {
+    const active = line === current;
+    if (active === line.button.hasAttribute("aria-current")) continue;
+    if (!active) line.button.removeAttribute("aria-current");
+    else {
+      line.button.setAttribute("aria-current", "true");
+      now.textContent = line.button.dataset.who;
+      keepInView(line.button);
+    }
+  }
+}
+
+async function start(at) {
+  if (at !== undefined) sound.currentTime = at;
+  try {
+    await sound.play();
+  } catch {
+    now.textContent = "Your browser did not start the sound. Press Play again.";
+  }
+}
+
+play.addEventListener("click", () => (sound.paused ? start() : sound.pause()));
+seek.addEventListener("input", () => { sound.currentTime = Number(seek.value); });
+for (const button of document.querySelectorAll("[data-at]")) {
+  button.addEventListener("click", () => start(Number(button.dataset.at)));
+}
+sound.addEventListener("timeupdate", show);
+sound.addEventListener("play", () => { play.textContent = "Pause"; });
+sound.addEventListener("pause", () => { play.textContent = "Go on"; });
+sound.addEventListener("ended", () => { play.textContent = "Play again"; });
+sound.addEventListener("error", () => { now.textContent = "The recording could not be loaded."; });
+</script>
+</body>
+</html>

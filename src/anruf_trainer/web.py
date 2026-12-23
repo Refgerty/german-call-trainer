@@ -1,0 +1,71 @@
+"""The page with the call button, and the ticket into a call: `python -m anruf_trainer.web`.
+
+Listens on localhost only. Before this faces the internet it needs a limit on calls per visitor.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import logging
+import os
+import secrets
+from pathlib import Path
+
+from aiohttp import web
+from livekit import api
+
+from . import minds
+from .names import AGENT_NAME, CALLER
+
+log = logging.getLogger("anruf_trainer.web")
+
+PAGE = Path(__file__).resolve().parents[2] / "page"
+_TICKET_MINUTES = 20
+_POLICY = (
+    "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; "
+    "connect-src 'self' {livekit}; media-src blob:; frame-ancestors 'none'"
+)
+
+
+def ticket(room: str) -> str:
+    """Lets one caller into one room and calls the trainer into it."""
+    grants = api.VideoGrants(room_join=True, room=room, can_publish=True, can_subscribe=True, can_publish_data=False)
+    trainer = api.RoomAgentDispatch(agent_name=AGENT_NAME)
+    config = api.RoomConfiguration(agents=[trainer], empty_timeout=20, departure_timeout=5, max_participants=2)
+    token = api.AccessToken(os.environ["LIVEKIT_API_KEY"], os.environ["LIVEKIT_API_SECRET"])
+    valid = dt.timedelta(minutes=_TICKET_MINUTES)
+    return token.with_identity(CALLER).with_ttl(valid).with_grants(grants).with_room_config(config).to_jwt()
+
+
+async def new_call(_request: web.Request) -> web.Response:
+    room = f"trainer-{secrets.token_hex(8)}"
+    answer = {"url": _public_url(), "ticket": ticket(room), "test": bool(os.environ.get("TEST_MODE"))}
+    return web.json_response(answer, headers={"Cache-Control": "no-store"})
+
+
+async def index(_request: web.Request) -> web.Response:
+    livekit, mind = _public_url(), minds.chosen()
+    policy = _POLICY.format(livekit=f"{livekit} {livekit.replace('ws', 'http', 1)}")
+    page = (PAGE / "index.html").read_text(encoding="utf-8").replace("{mind}", f"{mind.name} ({mind.where})")
+    return web.Response(text=page, content_type="text/html", headers={"Content-Security-Policy": policy})
+
+
+async def health(_request: web.Request) -> web.Response:
+    return web.Response(text="ok")
+
+
+def app() -> web.Application:
+    application = web.Application()
+    application.add_routes([web.get("/", index), web.get("/health", health), web.post("/call", new_call)])
+    application.router.add_static("/static", PAGE)
+    return application
+
+
+def _public_url() -> str:
+    """Where the browser finds LiveKit; through the tunnel that is the visitor's own machine."""
+    return os.environ.get("PUBLIC_LIVEKIT_URL", "ws://localhost:7880")
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    web.run_app(app(), host="127.0.0.1", port=int(os.environ.get("WEB_PORT", "8120")), print=log.info)

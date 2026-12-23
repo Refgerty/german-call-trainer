@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Listen to a call: German call trainer</title>
+  <meta name="description" content="A whole phone call with a German voice agent: the sound, every word, and how long each answer took.">
+  <style>{css}</style>
+</head>
+<body>
+  <main class="booth">
+    <div class="panel">
+      <header>
+        <h1>Listen to a call</h1>
+        <p class="lead">People learning German are afraid of the phone. Here they can practise: an AI picks up, asks
+          its questions in German, and afterwards tells the caller what to fix.</p>
+      </header>
+      <section class="player" aria-label="Recording">
+        <p class="now" id="now">{who_calls}</p>
+        <p class="clock"><span id="clock">0:00</span> <small>of {length}</small></p>
+        <audio id="sound" preload="metadata" src="{audio}"></audio>
+        <button type="button" id="play">Play the call</button>
+        <input type="range" id="seek" min="0" max="{seconds}" step="0.1" value="0" aria-label="Position in the call">
+        <p class="jumps">{jumps}</p>
+      </section>
+    </div>
+    <section class="paper" aria-label="What was said">
+      <ol class="said" id="said">{lines}</ol>
+    </section>
+  </main>
+
+  <article class="notes">
+    <section>
+      <h2>What you hear</h2>
+      <p>The caller is not a person. A second AI plays someone at level A2 to B1 and makes typical mistakes on purpose.
+        Its voice goes through a phone filter: 300 to 3400 Hz, a mobile codec, some noise. Nothing was cut,
+        only the volume was raised.</p>
+      <p>The number next to each caller line is the wait: from the last sound of the caller to the first sound of the
+        answer.</p>
+    </section>
+    <section>
+      <h2>What was measured</h2>
+      <dl>{facts}</dl>
+    </section>
+    <section>
+      <h2>What went wrong here</h2>
+      <ul>{wrong}</ul>
+    </section>
+    <section>
+      <h2>How it works</h2>
+      {how}
+    </section>
+  </article>
+
+  <footer>
+    <p>Built by Dmytro Kravets, Leverkusen, Germany.
+      <a href="https://github.com/Refgerty">GitHub</a>
+      <a href="https://www.linkedin.com/in/dmytro-kravets-b27330332/">LinkedIn</a>
+      <a href="mailto:dmytro.kravets.17@gmail.com">dmytro.kravets.17@gmail.com</a></p>
+  </footer>
+  <script>{js}</script>
+</body>
+</html>
