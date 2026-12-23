@@ -36,7 +36,7 @@ from .review import (
     doubt,
     sentence,
 )
-from .speech import without_tags
+from .speech import Lang, without_tags
 
 TOO_LONG_SECONDS = 75
 _WORDS_PER_SECOND = 2.2  # only for answers whose time was not measured
@@ -50,14 +50,16 @@ NOT_CHECKED = "I could not check your German this time."
 Lack = Literal["no_case", "no_own_part", "no_number", "no_ending", "not_answered"]
 ADVICE: dict[Lack, str] = {
     "no_case": "That is general. Put one real case in it: where it was, what broke, and what you did.",
-    "no_own_part": "I could not tell what you did yourself. Say <de>ich</de>, and name the step that was yours.",
+    "no_own_part": "I could not tell what you did yourself. Name the step that was yours.",
     "no_number": "There was no number in it. One number that you can explain makes the story real.",
     "no_ending": "I did not hear how it ended. Say what came out of it, also if it was not good.",
     "not_answered": "That was about something else. Answer the question first, in one sentence, then explain.",
 }
 _NUMBER = re.compile(
     r"\d|\b(?:zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|hälfte|drittel|viertel|doppelt|halb\w*)\b"
-    r"|(?:zehn|zwanzig|dreißig|vierzig|fünfzig|sechzig|siebzig|achtzig|neunzig|hundert|tausend|million\w*|prozent)\b",
+    r"|(?:zehn|zwanzig|dreißig|vierzig|fünfzig|sechzig|siebzig|achtzig|neunzig|hundert|tausend|million\w*|prozent)\b"
+    r"|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozen|half|third|quarter|twice|double)s?\b"
+    r"|(?:teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|percent)\b",
     re.IGNORECASE,
 )
 
@@ -103,17 +105,25 @@ class CheckedGerman:
     dropped: tuple[tuple[str, Reason | Doubt], ...]
 
 
+_HELD: dict[Lang, tuple[str, str, str]] = {  # the language, who the caller is, what is no answer
+    "de": ("German", "The caller is learning German.", "Man sollte immer testen"),
+    "en": ("English", "English is not the caller's first language.", "You should always test"),
+}
+
+
 def _about(interview: Interview) -> str:
+    language, caller, _ = _HELD[interview.language]
     job = f"for this job: {interview.job}" if interview.job else "for the job they name in it"
-    return f"""You review a practice job interview, held in German on the phone, {job}. The caller is learning German. \
+    return f"""You review a practice job interview, held in {language} on the phone, {job}. {caller} \
 You get it as numbered turns; "Other side" is the interviewer. Your review is read to the caller right after it."""
 
 
 def told_instructions(interview: Interview) -> str:
+    language, _, no_answer = _HELD[interview.language]
     return f"""{_about(interview)}
 
-You look only at what they told, somebody else looks at their German. An interviewer believes a story: one real case, \
-what the caller did themselves, a number, how it ended. Nobody believes advice such as "Man sollte immer testen".
+You look only at what they told, somebody else looks at their {language}. An interviewer believes a story: one real case, \
+what the caller did themselves, a number, how it ended. Nobody believes advice such as "{no_answer}".
 - strong: the words that would convince an interviewer most, four to twelve words that can stand alone, copied exactly. \
 why: what makes them strong, one short plain English sentence of at most twelve words. Leave it out if there is nothing \
 like that.
@@ -139,8 +149,15 @@ How to write a mistake down
 {HOW_TO_WRITE_A_MISTAKE}"""
 
 
-_LEAVES = re.compile(r"auflegen|aufhören|schluss machen|wiederhören|wiedersehen|wiederschauen|tschüss", re.IGNORECASE)
-_AND_THANKS = re.compile(r"dank|keine fragen|schönen|bis (?:dann|bald|morgen)|^\W*(?:ja|nein|gut|okay|alles klar)\W*$", re.IGNORECASE)
+_LEAVES = re.compile(
+    r"auflegen|aufhören|schluss machen|wiederhören|wiedersehen|wiederschauen|tschüss|\b(?:good)?bye\b|hang up|(?:have|need) to go",
+    re.IGNORECASE,
+)
+_AND_THANKS = re.compile(
+    r"dank|keine fragen|schönen|bis (?:dann|bald|morgen)|thank|no (?:more )?questions|have a (?:nice|good)"
+    r"|^\W*(?:ja|nein|gut|okay|alles klar|yes|no|all right)\W*$",
+    re.IGNORECASE,
+)
 _A_GOODBYE_IS_SHORT = 15  # words
 
 
@@ -186,7 +203,7 @@ def check_told(told: Told, turns: Sequence[Turn], floor: float = SURE_ENOUGH) ->
             gap = None
     answers = _answers(turns)
     return CheckedTold(
-        questions=len(answers),
+        questions=_questions(turns),
         longest=max((_seconds(answer) for _, answer in answers), default=0.0),
         strong=quoted.good,
         gap=gap,
@@ -256,19 +273,36 @@ def _answers(turns: Sequence[Turn]) -> list[tuple[Turn, tuple[Turn, ...]]]:
     return [(question, answer) for question, answer in found if answer]
 
 
+def _questions(turns: Sequence[Turn]) -> int:
+    """How many questions got an answer. "Tell me about it." is one, "Take your time." in between is not a new one, and
+    what the interviewer says when the caller asks something is none."""
+    answered, open_question, caller_asked = 0, False, False
+    for turn in turns:
+        if turn.speaker == "caller":
+            answered += open_question
+            open_question, caller_asked = False, "?" in turn.text
+        else:
+            open_question = open_question or "?" in turn.text or not caller_asked
+    return answered
+
+
 def _seconds(answer: Sequence[Turn]) -> float:
     return sum(turn.seconds or len(tokenize(turn.text)) / _WORDS_PER_SECOND for turn in answer)
 
 
-def aloud_told(checked: CheckedTold) -> str:
+def aloud_told(checked: CheckedTold, language: Lang = "de") -> str:
     """The first half as it is spoken, German parts tagged for the German voice."""
+
+    def quoted(text: str) -> str:
+        return f"<de>{text}</de>" if language == "de" else text
+
     questions = "one question" if checked.questions == 1 else f"{checked.questions} questions"
     parts = [f"That was {questions}."]
     if checked.strong:
-        parts.append(f"This was strong: <de>{sentence(checked.strong.said)}</de> {sentence(checked.strong.why)}")
+        parts.append(f"This was strong: {quoted(sentence(checked.strong.said))} {sentence(checked.strong.why)}")
     if gap := checked.gap:
-        said = f" You said: <de>{sentence(gap.said)}</de>" if checked.quote_is_sure else ""
-        question = f" The question was: <de>{checked.asked}</de>" if checked.asked else ""
+        said = f" You said: {quoted(sentence(gap.said))}" if checked.quote_is_sure else ""
+        question = f" The question was: {quoted(checked.asked)}" if checked.asked else ""
         parts.append(f"One answer to practise again.{question}{said} {ADVICE[gap.lack]}")
     if checked.longest > TOO_LONG_SECONDS:
         parts.append(
@@ -281,4 +315,8 @@ def aloud_told(checked: CheckedTold) -> str:
 def aloud_german(checked: CheckedGerman | None, weak_question: str | None) -> str:
     """The second half, and what can come next."""
     parts = corrections(checked.fixes) if checked else [NOT_CHECKED]
-    return " ".join([*parts, WHAT_NEXT if weak_question else WHAT_NEXT_WITHOUT_GAP])
+    return " ".join([*parts, what_next(weak_question)])
+
+
+def what_next(weak_question: str | None) -> str:
+    return WHAT_NEXT if weak_question else WHAT_NEXT_WITHOUT_GAP

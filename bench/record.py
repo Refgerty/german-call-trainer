@@ -1,6 +1,7 @@
 """Records whole calls for the demo page: the sound of both sides, who said what when, how long each answer took.
 
     python bench/record.py doctor flat --phone 25     # all at once, writes /out/recordings/<call>.wav and <call>.json
+    python bench/record.py english_interview --phone 25 --turns 12 --applicant advice --length "one or two sentences"
 
 The caller is the learner from bench/line.py: a model with a synthetic voice. No person is recorded. With --turns 9
 they stay until they have what they called for, and hang up only if that takes longer than nine answers.
@@ -21,8 +22,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import aiohttp
 
 from anruf_trainer.minds import DEEPSEEK
-from bench.learner import learner_of
-from bench.line import CALLERS, LEAVES, Caller, Practice
+from bench.learner import HOW_THEY_ANSWER, applicant, learner_of
+from bench.line import CALLERS, CALLS, Caller, Practice
 from bench.phone import Phone
 from bench.tape import RATE, Tape
 
@@ -48,19 +49,22 @@ def story(call: Practice) -> list[dict]:
 
 def staying(caller: Caller, turns: int) -> Caller:
     """The same caller, but they hang up at this turn at the earliest."""
-    others = {turn: words for turn, words in caller.asides.items() if words != LEAVES}
-    return replace(caller, asides=others | {turns: LEAVES})
+    leaves_at = max(caller.asides)
+    others = {turn: words for turn, words in caller.asides.items() if turn != leaves_at}
+    return replace(caller, asides=others | {turns: caller.asides[leaves_at]})
 
 
-async def record(http: aiohttp.ClientSession, name: str, noise: float | None, turns: int) -> None:
-    caller = next(caller for caller in CALLERS if caller.call == name)
-    call = Practice(http, learner_of(DEEPSEEK), staying(caller, turns), noise, Phone(tape=Tape()))
+async def record(http: aiohttp.ClientSession, name: str, args: argparse.Namespace) -> None:
+    caller = staying(next(caller for caller in CALLERS if caller.call == name), args.turns)
+    if args.applicant:
+        caller = replace(caller, part=applicant(CALLS[name], args.applicant, args.length))
+    call = Practice(http, learner_of(DEEPSEEK), caller, args.phone, Phone(tape=Tape()))
     await call.run()
     OUT.mkdir(parents=True, exist_ok=True)
     call.phone.tape.save(OUT / f"{name}.wav")
     facts = {
         "call": name,
-        "phone_noise_db": noise,
+        "phone_noise_db": args.phone,
         "seconds": round(len(call.phone.tape.sound()) / RATE, 1),
         "corrections": call.corrected,
         "invented": call.invented,
@@ -76,9 +80,11 @@ async def main() -> None:
     parser.add_argument("calls", nargs="+", choices=[caller.call for caller in CALLERS])
     parser.add_argument("--phone", type=float, metavar="DB")
     parser.add_argument("--turns", type=int, default=5, help="the caller hangs up at this answer at the latest")
+    parser.add_argument("--applicant", choices=HOW_THEY_ANSWER, help="for an interview: how the caller answers")
+    parser.add_argument("--length", help='how much they say at once, such as "one or two sentences"')
     args = parser.parse_args()
     async with aiohttp.ClientSession() as http:
-        await asyncio.gather(*(record(http, name, args.phone, args.turns) for name in args.calls))
+        await asyncio.gather(*(record(http, name, args) for name in args.calls))
 
 
 if __name__ == "__main__":

@@ -5,8 +5,9 @@
 set -euo pipefail
 FILE="$(cd "$(dirname "$0")" && pwd)/compose.yml"
 KEYS=/opt/voice/trainer/.env
-OWN_INTERVIEW=private/interview.json  # next to the folder with the code, if there is one
-[ -f "/opt/voice/trainer/$OWN_INTERVIEW" ] && export INTERVIEW_FILE="/$OWN_INTERVIEW"
+PRIVATE=${PRIVATE:-/opt/voice/trainer/private}  # interviews of your own, if there are any
+[ -f "$PRIVATE/interview.json" ] && export INTERVIEW_FILE=/private/interview.json
+[ -f "$PRIVATE/interview_en.json" ] && export INTERVIEW_FILE_EN=/private/interview_en.json
 
 down() { COMPOSE_PROFILES=fake docker compose -f "$FILE" down --timeout 5 >/dev/null 2>&1 || true; }
 

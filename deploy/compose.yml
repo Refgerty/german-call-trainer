@@ -11,6 +11,7 @@ x-base: &base
     PYTHONDONTWRITEBYTECODE: "1"
     PYTHONUNBUFFERED: "1"
     INTERVIEW_FILE: ${INTERVIEW_FILE:-}  # an interview of your own, see src/anruf_trainer/interview.py
+    INTERVIEW_FILE_EN: ${INTERVIEW_FILE_EN:-}
   volumes:
     - /opt/voice/trainer/app:/app:ro
     - /opt/voice/trainer/vendor:/vendor:ro

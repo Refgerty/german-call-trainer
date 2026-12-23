@@ -7,7 +7,7 @@ import pytest
 
 from anruf_trainer import interview
 from anruf_trainer.heard import Turn, Word
-from anruf_trainer.interview import ANY_JOB, chosen, draw, from_file
+from anruf_trainer.interview import ANY_JOB, ANY_JOB_IN_ENGLISH, chosen, chosen_in_english, draw, from_file
 from anruf_trainer.interview_review import (
     ADVICE,
     TOO_LONG_SECONDS,
@@ -72,7 +72,10 @@ def test_what_cannot_be_shown_is_not_said(wrong, reason):
     assert "practise again" not in aloud_told(result)
 
 
-@pytest.mark.parametrize("number", ["fünfzehn Fälle", "3 Leute", "vierzig Prozent", "die Hälfte", "zweihundert Anrufe"])
+@pytest.mark.parametrize("number", [
+    "fünfzehn Fälle", "3 Leute", "vierzig Prozent", "die Hälfte", "zweihundert Anrufe",
+    "fifteen cases", "two thirds", "forty percent", "a dozen calls",
+])  # fmt: skip
 def test_every_kind_of_number_counts(number):
     turns = (Turn("other", ASKED), Turn("caller", f"Das waren {number} am Ende."))
     assert checked(gap("no_number", 2, "am Ende"), turns=turns).gap is None
@@ -127,9 +130,27 @@ def test_a_goodbye_is_no_answer_to_the_last_question():
     assert the_talk(turns) == TURNS and the_talk(GOODBYE) == ()
 
 
+def test_only_questions_count_as_questions():
+    said = (
+        Turn("other", "Hi, who are you?"),
+        Turn("caller", "I am Pavel."),
+        Turn("other", "Tell me about a hard bug."),  # no question mark, and still one
+        Turn("other", "Take your time."),
+        Turn("caller", "The disk was full."),
+        Turn("other", "Do you have any questions for me?"),
+        Turn("caller", "Yes. What does a normal day look like?"),
+        Turn("other", "We are six people and work from home on three days."),
+        Turn("caller", "Thank you. That is clear."),
+        Turn("other", "Thanks, Pavel. We will be in touch."),
+    )
+    assert checked(turns=said).questions == 3
+
+
 @pytest.mark.parametrize(("last", "is_an_answer"), [
     ("Nein, ich habe keine Fragen mehr. Danke, tschüss.", False),
     ("Alles klar. Auf Wiederhören!", False),
+    ("Thank you. I have to go now. Goodbye.", False),
+    ("You should always test. Bye.", True),
     ("Man muss immer gut testen. Tschüss.", True),
     ("Am schwierigsten war die Kopie von der alten Platte, das hat die halbe Nacht gedauert. Auf Wiederhören.", True),
 ])
@@ -176,6 +197,21 @@ def test_the_person_knows_the_topics_and_the_way_to_address_people():
     text = interview.role(ANY_JOB, ANY_JOB.topics[:2])
     assert f"1. {ANY_JOB.topics[0]}\n2. {ANY_JOB.topics[1]}" in text and 'with "Sie"' in text
     assert "the caller tells you" in text
+
+
+def test_an_english_interview_has_no_german_in_it():
+    text = interview.role(ANY_JOB_IN_ENGLISH, ANY_JOB_IN_ENGLISH.topics[:2])
+    assert "English only" in text and '"Goodbye"' in text
+    assert not any(word in text for word in ("German", "Sie", "Tschüss", "<en>", "Projekt"))
+
+
+def test_each_language_has_its_own_file(tmp_path, monkeypatch):
+    file = tmp_path / "mine.json"
+    file.write_text(json.dumps({"job": "Cook", "topics": ["salt"]}), encoding="utf-8")
+    monkeypatch.setenv("INTERVIEW_FILE_EN", str(file))
+    mine = chosen_in_english()
+    assert (mine.job, mine.language, mine.id, mine.voice) == ("Cook", "en", "english_interview", ANY_JOB_IN_ENGLISH.voice)
+    assert chosen() is ANY_JOB
 
 
 def test_an_interview_of_your_own_comes_from_a_file(tmp_path, monkeypatch):

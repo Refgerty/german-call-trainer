@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 
 from .heard import Turn, Word, aligned, heard_twice
 
@@ -14,7 +14,7 @@ class Call:
         self._again: str | None = None  # None: nobody listens a second time
         self._practised: frozenset[str] = frozenset()
         self.topics: frozenset[str] = frozenset()  # what an interviewer has already asked about
-        self.weak_question: str | None = None  # the one to begin the next interview with
+        self.weak_questions: Mapping[str, str] = {}  # for each interview the one to begin its next round with
 
     @property
     def turns(self) -> tuple[Turn, ...]:
@@ -33,6 +33,11 @@ class Call:
         self._turns, self._words = (), ()
         self._again = None if self._again is None else ""
         return first
+
+    def remember_weak(self, scenario_id: str, question: str) -> None:
+        """The question to begin the next round with; none if every answer held."""
+        others = {name: asked for name, asked in self.weak_questions.items() if name != scenario_id}
+        self.weak_questions = {**others, scenario_id: question} if question else others
 
     def hear(self, words: Iterable[Word]) -> None:
         """Words from the recognition; they belong to the caller's next turn."""

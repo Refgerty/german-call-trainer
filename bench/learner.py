@@ -26,26 +26,39 @@ You sound like a learner: simple words, and in about every second answer one typ
 or case, the verb in the wrong place, or the wrong helping verb. Write numbers and dates as words. No notes, no \
 translation, no names of speakers.
 When you have what you want, say thank you and goodbye. If they say goodbye, only say "Auf Wiederhören."."""
-_AN_APPLICANT = """You play a job applicant on the phone. The job: {job}. You are learning German, level B2, and you \
-sound like it: about every third answer has one typical mistake, such as a wrong article or case, or the verb in the \
-wrong place.
+_AN_APPLICANT = """You play a job applicant on the phone. The job: {job}. {level}
 Who you are: {person}
 How you answer: {how}
-Write only the words you say next, in German, {length}. Answer what they have just asked. Numbers as words. No notes, \
+Write only the words you say next, in {language}, {length}. Answer what they have just asked. Numbers as words. No notes, \
 no names of speakers. If they ask whether you have questions, ask one short question; the next time say you have none. \
-If they say goodbye, only say "Danke, tschüss."."""
+If they say goodbye, only say "{goodbye}"."""
+_LEVELS = {
+    "de": {
+        "language": "German",
+        "level": "You are learning German, level B2, and you sound like it: about every third answer has one typical "
+        "mistake, such as a wrong article or case, or the verb in the wrong place.",
+        "goodbye": "Danke, tschüss.",
+        "advice": "Man sollte immer",
+    },
+    "en": {
+        "language": "English",
+        "level": "English is not your first language. You speak simply and make a small mistake now and then.",
+        "goodbye": "Thank you, goodbye.",
+        "advice": "You should always",
+    },
+}
 _ENGINEER = (
     "Pavel, software engineer. Last job: two years in a small firm with an online shop, alone responsible for the server. "
     "Once a full disk stopped all orders for forty minutes on a Friday; he deleted old logs, then wrote a small script "
     "that warns at eighty percent, and it never happened again. He left because the firm was sold."
 )
-_HOW_THEY_ANSWER = {  # and how long
+HOW_THEY_ANSWER = {  # and how long
     "holds": (
         "Every answer is one real case: where, what broke, what you did yourself, one number, how it ended.",
         "three to five sentences",
     ),
     "advice": (
-        "On the second topic they ask about you only give general advice ('Man sollte immer ...'), never a real case, "
+        "On the second topic they ask about you only give general advice ('{advice} ...'), never a real case, "
         "also when they ask again. On all other topics you tell a real case with a number and its ending.",
         "two to four sentences",
     ),
@@ -57,10 +70,12 @@ _HOW_THEY_ANSWER = {  # and how long
 }
 
 
-def applicant(held: Interview, kind: str) -> str:
+def applicant(held: Interview, kind: str, length: str | None = None) -> str:
     """Somebody in a job interview, with one known weakness."""
-    how, length = _HOW_THEY_ANSWER[kind]
-    return _AN_APPLICANT.format(job=held.job or "software engineer", person=_ENGINEER, how=how, length=length)
+    how, usual = HOW_THEY_ANSWER[kind]
+    job, level = held.job or "software engineer", _LEVELS[held.language]
+    how = how.format(advice=level["advice"])
+    return _AN_APPLICANT.format(job=job, person=_ENGINEER, how=how, length=length or usual, **level)
 
 
 @dataclass(frozen=True)

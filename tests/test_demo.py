@@ -3,6 +3,7 @@
 import numpy as np
 import pytest
 
+from anruf_trainer.interview import ANY_JOB_IN_ENGLISH
 from anruf_trainer.prompts import ONE_MOMENT
 from anruf_trainer.scenarios import SCENARIOS
 from demo.build import as_html, asked_for, clock, points, told
@@ -33,6 +34,19 @@ def test_the_corrected_words_are_marked_where_the_caller_said_them():
     assert marked == ['<span lang="de">Ich möchte die Wohnung <mark>mit zwei Zimmer</mark> sehen.</span>']
 
 
+def test_an_interview_in_english_has_no_german_line_and_needs_no_translation():
+    talk = [
+        {"at": 1.0, "who": "agent", "text": "<en>You have applied for a job. It's ringing.</en>"},
+        {"at": 8.0, "who": "agent", "text": ANY_JOB_IN_ENGLISH.opening},
+        {"at": 12.0, "who": "caller", "text": "I am Pavel.", "until": 15.0, "wait": 2.9},
+        {"at": 18.0, "who": "agent", "text": "What broke?"},
+        {"at": 30.0, "who": "agent", "text": ONE_MOMENT},
+    ]
+    lines = told(talk, ANY_JOB_IN_ENGLISH)
+    assert [line.name for line in lines] == ["Coach", "Daniel Reed", "Caller", "Daniel Reed", "Coach"]
+    assert not any(line.german or 'lang="de"' in line.html for line in lines)
+
+
 def test_the_language_of_every_part_is_known_to_a_screen_reader():
     hint = told(STORY, FLAT)[4].html
     assert hint == '<span lang="en">You could say:</span><span lang="de"> Ich habe keine Tiere. </span><span lang="en">Now you.</span>'
@@ -60,6 +74,10 @@ def test_every_point_of_a_review_gets_its_own_line():
     review = "Well done. This was good: <de>Danke.</de> Two things to fix. First: a. Second: b. Do you want the same call again?"
     assert points(review) == [
         "Well done.", "This was good: <de>Danke.</de>", "Two things to fix.", "First: a.", "Second: b.", "Do you want the same call again?",
+    ]  # fmt: skip
+    told = "This was strong: a. One answer to practise again. The question was: b? You said: c. That is general. Do you want another round?"
+    assert points(told) == [
+        "This was strong: a.", "One answer to practise again.", "The question was: b?", "You said: c. That is general.", "Do you want another round?",
     ]  # fmt: skip
 
 

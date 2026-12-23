@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Listen to a job interview: German call trainer</title>
+  <meta name="description" content="A whole practice job interview with a voice agent: the sound, every word, how long each answer took, and the review at the end.">
+  <style>/* The same yellow phone booth as the trainer itself. */
+:root {
+  color-scheme: light dark;
+  --booth: #ffcc00;
+  --ink: #17150c;
+  --ground: light-dark(#ececea, #1b1b1a);
+  --paper: light-dark(#ffffff, #262624);
+  --text: light-dark(#17150c, #f1f0ea);
+  --soft: light-dark(#5d5a4e, #a9a698);
+  --rule: light-dark(#dcdad2, #3b3a36);
+  --active: light-dark(#fff3bf, #46400f);
+  --display: "DIN Alternate", Bahnschrift, system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: clamp(0rem, 4vw, 3rem);
+  background: var(--ground);
+  color: var(--text);
+  font: 1rem/1.5 system-ui, "Segoe UI", Roboto, sans-serif;
+}
+.booth, .notes, footer { width: min(64rem, 100%); margin-inline: auto; }
+.booth {
+  display: grid;
+  grid-template-columns: minmax(17rem, 2fr) 3fr;
+  border-radius: 0.75rem;
+  overflow: hidden;
+  background: var(--paper);
+}
+.panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2rem;
+  padding: 1.75rem;
+  background: var(--booth);
+  color: var(--ink);
+}
+h1, h2, .now, .clock, #play, dt { font-family: var(--display); font-weight: 700; }
+h1 { margin: 0; font-size: clamp(2rem, 4.5vw, 2.75rem); line-height: 1.02; text-wrap: balance; }
+h2 { margin: 0 0 0.5rem; font-size: 1.25rem; line-height: 1.2; }
+.lead { margin: 0.75rem 0 0; max-width: 34ch; }
+.player { display: grid; gap: 0.75rem; }
+.now { margin: 0; font-size: 1.125rem; min-height: 1.5em; }
+.clock { margin: 0; font-size: 3rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.clock small { font-size: 1rem; }
+#play {
+  min-height: 3.5rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--ink);
+  color: #fff;
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+#play:hover { background: #3a3620; }
+#seek { width: 100%; margin: 0; accent-color: var(--ink); height: 1.5rem; cursor: pointer; }
+.jumps { margin: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+.jumps button {
+  padding: 0.25rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+.paper { min-height: 0; }
+.said {
+  list-style: none;
+  margin: 0;
+  padding: 1.25rem 1rem;
+  height: clamp(24rem, 78svh, 44rem);
+  overflow-y: auto;
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+  position: relative;
+}
+.said button {
+  display: block;
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.said button:hover { background: color-mix(in srgb, var(--active) 45%, transparent); }
+.said [aria-current] { background: var(--active); }
+.speaker { display: flex; justify-content: space-between; gap: 1rem; color: var(--soft); font-size: 0.875rem; }
+.speaker b { font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.caller button { padding-left: 1.75rem; }
+.words [lang="de"] { font-weight: 600; }
+.words mark { background: none; color: inherit; text-decoration: underline wavy #c0392b 1.5px; text-underline-offset: 0.25em; }
+.gloss { display: block; color: var(--soft); font-size: 0.9375rem; }
+.notes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
+  gap: 2rem 3rem;
+  padding: 2.5rem 1.75rem 1rem;
+}
+.notes p { margin: 0 0 0.75rem; max-width: 62ch; }
+.notes ul { margin: 0; padding-left: 1.1rem; max-width: 62ch; display: grid; gap: 0.5rem; }
+dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 0.5rem 1rem; align-items: baseline; }
+dt { font-size: 1.25rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+dd { margin: 0; }
+footer { padding: 1rem 1.75rem 2rem; color: var(--soft); }
+footer a { color: inherit; margin-left: 0.75rem; white-space: nowrap; }
+@media (max-width: 46rem) {
+  body { padding: 0; }
+  .booth { border-radius: 0; grid-template-columns: 1fr; }
+  .panel { gap: 1.25rem; padding: 1.25rem; }
+  .said { height: 60svh; padding-inline: 0.5rem; }
+  .notes { padding-inline: 1.25rem; }
+  footer { padding-inline: 1.25rem; }
+  footer a { display: inline-block; margin: 0.25rem 1rem 0 0; }
+}
+.other { margin: 0.75rem 0 0; }
+.other a { color: inherit; font-weight: 600; }
+</style>
+</head>
+<body>
+  <main class="booth">
+    <div class="panel">
+      <header>
+        <h1>Listen to a job interview</h1>
+        <p class="lead">Most people prepare for a job interview in their head. Here they do it aloud: an AI calls, asks for the one real case behind every general answer, and afterwards names the answer to practise again.</p>
+        <p class="other"><a href="index.html">Or a phone call in German, with corrections</a></p>
+      </header>
+      <section class="player" aria-label="Recording">
+        <p class="now" id="now">Pavel wants to be a software engineer</p>
+        <p class="clock"><span id="clock">0:00</span> <small>of 4:57</small></p>
+        <audio id="sound" preload="metadata" src="english_interview.m4a"></audio>
+        <button type="button" id="play">Play the call</button>
+        <input type="range" id="seek" min="0" max="297.9" step="0.1" value="0" aria-label="Position in the call">
+        <p class="jumps"><button type="button" data-at="27.4">The phone rings</button><button type="button" data-at="255.2">The review</button></p>
+      </section>
+    </div>
+    <section class="paper" aria-label="What was said">
+      <ol class="said" id="said"><li class="coach"><button type="button" data-at="0.9" data-who="Coach"><span class="speaker">Coach </span><span class="words"><span lang="en">Hi, this is the German call trainer. I&#x27;m an AI, and this call is not recorded.</span></span></button></li><li class="coach"><button type="button" data-at="6.51" data-who="Coach"><span class="speaker">Coach </span><span class="words"><span lang="en">Which call do you want to practise: the doctor, the city office, a flat viewing, or a job interview, in German or in English?</span></span></button></li><li class="caller"><button type="button" data-at="16.01" data-who="Caller"><span class="speaker">Caller <b>answered after 1.6 s</b></span><span class="words"><span lang="en">An interview in English, please.</span></span></button></li><li class="coach"><button type="button" data-at="19.6" data-who="Coach"><span class="speaker">Coach </span><span class="words"><span lang="en">You have applied for a job, and now they call you for a first interview. Take the job you really want. If you get stuck, say: help me. Use a made-up name. It&#x27;s ringing.</span></span></button></li><li class="other"><button type="button" data-at="31.39" data-who="Daniel Reed"><span class="speaker">Daniel Reed </span><span class="words"><span lang="en">Hi, this is Daniel Reed. Thanks for taking the time. Which job is this about, and who are you?</span></span></button></li><li class="caller"><button type="button" data-at="39.08" data-who="Caller"><span class="speaker">Caller <b>answered after 2.6 s</b></span><span class="words"><span lang="en">Hello, my name is Pavel. I apply for the software engineer job.</span></span></button></li><li class="other"><button type="button" data-at="47.17" data-who="Daniel Reed"><span class="speaker">Daniel Reed </span><span class="words"><span lang="en">Okay, Pavel. Thanks for that. Let&#x27;s start with a time when you disagreed with a colleague or a boss. What was it about?</span></span></button></li><li class="other"><button type="button" data-at="62.94" data-who="Daniel Reed"><span class="speaker">Daniel Reed </span><span class="words"><span lang="en">Take your time.</span></span></button></li><li class="caller"><button type="button" data-at="64.29" data-who="Caller"><span class="speaker">Caller <b>answered after 2.5 s</b></span><span class="words"><span lang="en">In my last job my boss wanted to delete old logs without a warning system, but I said no. I wrote a small script that warns at eighty percent of the disk, and after that the disk never filled again.</span></span></button></li><li class="other"><button type="button" data-at="84.04" data-who="Daniel Reed"><span class="speaker">Daniel Reed </span><span class="words"><span lang="en">I see. What did your boss say when you brought the script to him?</span></span></button></li><li class="caller"><button type="button" data-at="93.42" data-who="Caller"><span class="speaker">Caller <b>answered after 2.4 s</b></span><span class="words"><span lang="en">He was not happy at first, but after one month the script warned us and we deleted logs in time. Then he said it was a good idea.</span></span></button></li><li class="other"><button type="button" data-at="105.32" data-who="Daniel Reed"><span class="speaker">Daniel Reed </span><span class="words"><span lang="en">Okay. Let&#x27;s move to a piece of work you are proud of. What was it, and what did you do in it yourself?</span></span></button></li><li class="caller"><button type="button" data-at="115.04" data-who="Caller"><span class="speaker">Caller <b>answered after 2.6 s</b></span><span class="words"><span lang="en">You should always plan the work and test it carefully. You should always listen to your team and check the result before you finish.</span></span></button></li><li class="other"><button type="button" data-at="126.56" data-who="Daniel Reed"><span class="speaker">Daniel Reed </span><span class="words"><span lang="en">That sounds like general advice. Could you give me one real case, a piece of work you are proud of, and what you did in it yourself?</span></span></button></li><li class="caller"><button type="button" data-at="140.74" data-who="Caller"><span class="speaker">Caller <b>answered after 3.0 s</b></span><span class="words"><span lang="en">You should always take responsibility and check everything yourself. You should always learn from your mistakes and improve the process.</span></span></button></li><li class="other"><button type="button" data-at="152.97" data-who="Daniel Reed"><span class="speaker">Daniel Reed </span><span class="words"><span lang="en">Okay, I&#x27;ll leave that one. How do you use AI tools at work, and what do you not leave to them?</span></span></button></li><li class="caller"><button type="button" data-at="166.0" data-who="Caller"><span class="speaker">Caller <b>answered after 2.5 s</b></span><span class="words"><span lang="en">At my last job I used an AI tool to write small tests, and it saved me about two hours every week. But I never let it touch the server settings — I always review those myself.</span></span></button></li><li class="other"><button type="button" data-at="180.91" data-who="Daniel Reed"><span class="speaker">Daniel Reed </span><span class="words"><span lang="en">I see. Can you tell me about one time when the AI tool gave you something wrong, and what you did?</span></span></button></li><li class="caller"><button type="button" data-at="195.64" data-who="Caller"><span class="speaker">Caller <b>answered after 2.8 s</b></span><span class="words"><span lang="en">Once the AI tool wrote a test that passed but checked nothing, and I found it in review. I rewrote the test myself, and after that I always check what the tool gives me.</span></span></button></li><li class="other"><button type="button" data-at="210.24" data-who="Daniel Reed"><span class="speaker">Daniel Reed </span><span class="words"><span lang="en">Okay. That&#x27;s all from my side. Do you have any questions for me?</span></span></button></li><li class="caller"><button type="button" data-at="218.3" data-who="Caller"><span class="speaker">Caller <b>answered after 2.4 s</b></span><span class="words"><span lang="en">Yes, one question — what does the team do for code review?</span></span></button></li><li class="other"><button type="button" data-at="226.32" data-who="Daniel Reed"><span class="speaker">Daniel Reed </span><span class="words"><span lang="en">The team has six people, and they work two days a week in the office and the rest from home. I don&#x27;t know the details of their code review, so I will find out and you can ask in the next step.</span></span></button></li><li class="caller"><button type="button" data-at="239.85" data-who="Caller"><span class="speaker">Caller <b>answered after 2.6 s</b></span><span class="words"><span lang="en">Thank you, that is good to know. Then I have no more questions.</span></span></button></li><li class="other"><button type="button" data-at="247.09" data-who="Daniel Reed"><span class="speaker">Daniel Reed </span><span class="words"><span lang="en">Thanks for the call, Pavel. The next step is an hour with the team, in about a week, and we&#x27;ll be in touch. Goodbye.</span></span></button></li><li class="coach"><button type="button" data-at="255.24" data-who="Coach"><span class="speaker">Coach </span><span class="words"><span lang="en">That was your call. Give me a moment to go through your sentences.</span></span></button></li><li class="coach"><button type="button" data-at="262.09" data-who="Coach"><span class="speaker">Coach </span><span class="words"><span lang="en">Still reading. One more moment.</span></span></button></li><li class="coach"><button type="button" data-at="264.48" data-who="Coach"><span class="speaker">Coach </span><span class="words"><span lang="en">That was 8 questions.</span><br><span lang="en">This was strong: I wrote a small script that warns that eighty percent. Shows personal action with a concrete, measurable detail.</span><br><span lang="en">One answer to practise again.</span><br><span lang="en">The question was: What was it, and what did you do in it yourself?</span><br><span lang="en">You said: You should always plan the work and test it carefully. That is general. Put one real case in it: where it was, what broke, and what you did.</span></span></button></li><li class="coach"><button type="button" data-at="286.52" data-who="Coach"><span class="speaker">Coach </span><span class="words"><span lang="en">Do you want another round that starts with this question, a phone call, or stop here?</span></span></button></li><li class="caller"><button type="button" data-at="291.31" data-who="Caller"><span class="speaker">Caller <b>answered after 1.1 s</b></span><span class="words"><span lang="en">Stop here, please.</span></span></button></li><li class="coach"><button type="button" data-at="293.93" data-who="Coach"><span class="speaker">Coach </span><span class="words"><span lang="en">Good luck with the real call. </span><span lang="de">Tschüss!</span></span></button></li></ol>
+    </section>
+  </main>
+
+  <article class="notes">
+    <section>
+      <h2>What you hear</h2>
+      <p>The applicant is not a person. A second AI plays Pavel. It was told to give only general advice on one topic, so that the review has something to find. Its voice goes through a phone filter: 300 to 3400 Hz, a mobile codec, some noise. Nothing was cut, only the volume was raised.</p>
+      <p>The number next to each caller line is the wait: from the last sound of the caller to the first sound of the
+        answer.</p>
+    </section>
+    <section>
+      <h2>What was measured</h2>
+      <dl><dt>2.6 s</dt><dd>median wait for the interviewer here, 3.0 s at most. Two and a half of them are on purpose: people stop to think in the middle of an answer.</dd><dt>0 of 12</dt><dd>silences of one to two seconds in an answer were interrupted. Of four that lasted longer, three were.</dd><dt>24 of 24</dt><dd>reviews of six written interviews named the answer that was weak on purpose, or rightly none. In the run before it was 17 of 18: one came back empty, and now such a review is asked for again.</dd><dt>0</dt><dd>real applicants have used it so far.</dd></dl>
+    </section>
+    <section>
+      <h2>What went wrong here</h2>
+      <ul><li>Pavel says that his script “warns at eighty percent”. The recogniser writes “warns that eighty percent”, and the coach reads it out like that.</li><li>The review is not ready in time. So the coach has to say “Still reading. One more moment.”</li></ul>
+    </section>
+    <section>
+      <h2>How it works</h2>
+      <p>LiveKit carries the call. Deepgram Flux listens and decides when the caller has finished, DeepSeek V4.1 Flash asks the questions, Deepgram Aura-2 says them. The interviewer gets three of nine topics for each round. When an answer stays general, he asks for the one real case. Here he does it once, gets more advice and moves on.</p><p>After the goodbye the model only says which answer was the weakest and which of five things it lacked. The question is taken from the call itself, the quoted words have to be the caller&#x27;s own, “there was no number” is dropped if there was one, and the advice is written down in the code. The next round starts with that question.</p>
+    </section>
+  </article>
+
+  <footer>
+    <p>Built by Dmytro Kravets, Leverkusen, Germany.
+      <a href="https://github.com/Refgerty">GitHub</a>
+      <a href="https://www.linkedin.com/in/dmytro-kravets-b27330332/">LinkedIn</a>
+      <a href="mailto:dmytro.kravets.17@gmail.com">dmytro.kravets.17@gmail.com</a></p>
+  </footer>
+  <script>const sound = document.getElementById("sound");
+const play = document.getElementById("play");
+const seek = document.getElementById("seek");
+const clock = document.getElementById("clock");
+const now = document.getElementById("now");
+const said = document.getElementById("said");
+const lines = [...said.querySelectorAll("button")].map((button) => ({ button, at: Number(button.dataset.at) }));
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+
+const asTime = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+
+function keepInView(button) {
+  const top = button.offsetTop - said.clientHeight / 3;
+  said.scrollTo({ top, behavior: calm.matches ? "auto" : "smooth" });
+}
+
+function show() {
+  const at = sound.currentTime;
+  clock.textContent = asTime(at);
+  seek.value = at;
+  seek.setAttribute("aria-valuetext", asTime(at));
+  const current = lines.findLast((line) => line.at <= at + 0.05);
+  for (const line of lines) {
+    const active = line === current;
+    if (active === line.button.hasAttribute("aria-current")) continue;
+    if (!active) line.button.removeAttribute("aria-current");
+    else {
+      line.button.setAttribute("aria-current", "true");
+      now.textContent = line.button.dataset.who;
+      keepInView(line.button);
+    }
+  }
+}
+
+async function start(at) {
+  if (at !== undefined) sound.currentTime = at;
+  try {
+    await sound.play();
+  } catch {
+    now.textContent = "Your browser did not start the sound. Press Play again.";
+  }
+}
+
+play.addEventListener("click", () => (sound.paused ? start() : sound.pause()));
+seek.addEventListener("input", () => { sound.currentTime = Number(seek.value); });
+for (const button of document.querySelectorAll("[data-at]")) {
+  button.addEventListener("click", () => start(Number(button.dataset.at)));
+}
+sound.addEventListener("timeupdate", show);
+sound.addEventListener("play", () => { play.textContent = "Pause"; });
+sound.addEventListener("pause", () => { play.textContent = "Go on"; });
+sound.addEventListener("ended", () => { play.textContent = "Play again"; });
+sound.addEventListener("error", () => { now.textContent = "The recording could not be loaded."; });
+</script>
+</body>
+</html>

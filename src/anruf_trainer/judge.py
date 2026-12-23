@@ -25,6 +25,7 @@ log = logging.getLogger(__name__)
 _FALLBACK_BETA = "server-side-fallback-2026-07-01"
 _TOOL = "hand_in_review"
 NO_THINKING = "none"
+_NOTHING = Told(strong=None, gap=None)
 
 Shape = Callable[[type[BaseModel]], dict[str, Any]]
 R = TypeVar("R", bound=BaseModel)
@@ -79,8 +80,11 @@ class Judge:
         return await self._read(Review, instructions(scenario), turns, self.timeout)
 
     async def weigh(self, interview: Interview, turns: Sequence[Turn]) -> Told | None:
-        """After an interview: what the answers were worth."""
-        return await self._read(Told, told_instructions(interview), the_talk(turns), self.interview_timeout)
+        """After an interview: what the answers were worth. If nothing was strong and nothing weak, it is asked again:
+        one review in 28 came back like that, for an interview that had both."""
+        asked = Told, told_instructions(interview), the_talk(turns), self.interview_timeout
+        told = await self._read(*asked)
+        return await self._read(*asked) if told == _NOTHING else told
 
     async def correct(self, interview: Interview, turns: Sequence[Turn]) -> German | None:
         """After an interview: the mistakes in the German."""

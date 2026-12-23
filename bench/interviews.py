@@ -2,8 +2,9 @@
 
     python bench/interviews.py --mind deepseek --runs 4           # half a minute
     python bench/interviews.py --mind deepseek --runs 4 --new     # interviews the instructions were not adjusted to
+    python bench/interviews.py --mind deepseek --runs 3 --english
 
-Seven of the twelve callers speak good German: every correction there is a false one.
+Seven of the twelve callers in the German ones speak good German: every correction there is a false one.
 """
 
 from __future__ import annotations
@@ -22,10 +23,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from quoteguard import tokenize
 
 from anruf_trainer.heard import Turn
-from anruf_trainer.interview import ANY_JOB
-from anruf_trainer.interview_review import aloud_german, aloud_told, check_german, check_told
+from anruf_trainer.interview import ANY_JOB, ANY_JOB_IN_ENGLISH
+from anruf_trainer.interview_review import German, aloud_german, aloud_told, check_german, check_told, what_next
 from anruf_trainer.judge import Judge, judge_of
 from anruf_trainer.minds import MINDS
+from bench.english_interviews import ENGLISH_INTERVIEWS
 
 
 @dataclass(frozen=True)
@@ -201,6 +203,7 @@ async def main() -> None:
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--effort", default="low")
     parser.add_argument("--new", action="store_true", help="the interviews written after the instructions were finished")
+    parser.add_argument("--english", action="store_true", help="interviews in English: only what they told is reviewed")
     parser.add_argument("--show", action="store_true", help="print the reviews")
     args = parser.parse_args()
     judge: Judge = judge_of(MINDS[args.mind], effort=args.effort)
@@ -212,11 +215,19 @@ async def main() -> None:
             start = time.perf_counter()
             return await request, time.perf_counter() - start
 
+    async def nothing_to_correct() -> German:
+        return German(fixes=[])
+
     async def one(written: Written):
-        both = judge.weigh(ANY_JOB, written.turns), judge.correct(ANY_JOB, written.turns)
+        if args.english:
+            both = judge.weigh(ANY_JOB_IN_ENGLISH, written.turns), nothing_to_correct()
+        else:
+            both = judge.weigh(ANY_JOB, written.turns), judge.correct(ANY_JOB, written.turns)
         return written, *await asyncio.gather(*map(timed, both))
 
-    results = await asyncio.gather(*(one(written) for written in (NEW_INTERVIEWS if args.new else INTERVIEWS) for _ in range(args.runs)))
+    in_english = tuple(Written(name, lack, about, (), talk) for name, lack, about, talk in ENGLISH_INTERVIEWS)
+    interviews = in_english if args.english else NEW_INTERVIEWS if args.new else INTERVIEWS
+    results = await asyncio.gather(*(one(written) for written in interviews for _ in range(args.runs)))
     count: Counter[str] = Counter()
     for written, (told, _), (german, _) in results:
         if told is None or german is None:
@@ -239,9 +250,13 @@ async def main() -> None:
         if not right:
             print(f"GAP {written.name}: {lack} instead of {written.lack}, {checked.gap and checked.gap.said!r}")
         if args.show:
-            print(f"--- {written.name}: {aloud_told(checked)} {aloud_german(corrected, checked.asked)}")
+            rest = what_next(checked.asked) if args.english else aloud_german(corrected, checked.asked)
+            print(f"--- {written.name}: {aloud_told(checked, 'en' if args.english else 'de')} {rest}")
     print(dict(count))
-    for half, waits in (("what they told", [r[1][1] for r in results]), ("their German", [r[2][1] for r in results])):
+    halves = {"what they told": [r[1][1] for r in results]}
+    if not args.english:
+        halves["their German"] = [r[2][1] for r in results]
+    for half, waits in halves.items():
         print(f"{half}: median {median(waits):.1f} s, at most {max(waits):.1f} s")
 
 

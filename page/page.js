@@ -5,6 +5,7 @@ const NAMES = {
   office: 'Bürgeramt',
   flat: 'Hausverwaltung Brandt',
   interview: 'The interviewer',
+  english_interview: 'The interviewer',
   review: 'The coach, with your review',
 };
 const PROBLEMS = {
@@ -75,17 +76,22 @@ function addLine(speaker, className) {
   };
 }
 
+const IN_ENGLISH = new Set(['coach', 'review', 'english_interview']);
 const partOf = (participant) => participant?.attributes?.['trainer.part'] ?? 'coach';
+const languageOf = (part) => (IN_ENGLISH.has(part) ? 'en' : 'de');
 
 async function caption(reader, { identity }) {
   const mine = identity === room?.localParticipant.identity;
   if (mine) {
     const text = await reader.readAll();
-    if (reader.info.attributes?.['lk.transcription_final'] === 'true') addLine('You, as heard', 'you')(text, 'de');
+    const [trainer] = room?.remoteParticipants.values() ?? [];
+    if (reader.info.attributes?.['lk.transcription_final'] === 'true') {
+      addLine('You, as heard', 'you')(text, languageOf(partOf(trainer)));
+    }
     return;
   }
   const part = partOf(room?.remoteParticipants.get(identity));
-  const base = part in { coach: 1, review: 1 } ? 'en' : 'de';
+  const base = languageOf(part);
   let text = '';
   let write = null;
   for await (const piece of reader) {
@@ -100,10 +106,11 @@ export async function call(microphone) {
   const { Room, RoomEvent, Track } = window.LivekitClient;
   show('dialling', 'Calling', 'One moment.');
   said.replaceChildren();
+  let track = microphone;
   try {
-    const track = microphone ?? (await window.LivekitClient.createLocalAudioTrack({
+    track ??= await window.LivekitClient.createLocalAudioTrack({
       echoCancellation: true, noiseSuppression: true, autoGainControl: true,
-    }));
+    });
     const response = await fetch('/call', { method: 'POST' });
     if (!response.ok) throw new Error(`no ticket: ${response.status}`);
     const { url, ticket, test } = await response.json();

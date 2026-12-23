@@ -121,3 +121,5 @@ footer a { color: inherit; margin-left: 0.75rem; white-space: nowrap; }
   footer { padding-inline: 1.25rem; }
   footer a { display: inline-block; margin: 0.25rem 1rem 0 0; }
 }
+.other { margin: 0.75rem 0 0; }
+.other a { color: inherit; font-weight: 600; }

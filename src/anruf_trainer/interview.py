@@ -2,7 +2,8 @@
 
 A phone call has one goal and is over when it is reached. An interview has none: it goes from topic to topic, and
 what counts is what the caller tells. So it gets instructions of its own. Every round draws other topics, because
-nobody knows the questions beforehand. With INTERVIEW_FILE set, job, person and topics come from that JSON file.
+nobody knows the questions beforehand. There is one in German and one in English. With INTERVIEW_FILE or
+INTERVIEW_FILE_EN set, job, person and topics come from that JSON file.
 """
 
 from __future__ import annotations
@@ -11,10 +12,11 @@ import json
 import os
 import random
 from collections.abc import Collection
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from pathlib import Path
 
-from .prompts import ALOUD, ROLE_LIMITS
+from .prompts import ALOUD, ENGLISH_ROLE_LIMITS, ROLE_LIMITS
+from .speech import Lang
 
 _FOLLOW_UPS = 2
 
@@ -34,8 +36,9 @@ class Interview:
     job: str = ""  # empty: the caller says which job it is
     keyterms: tuple[str, ...] = ()
     topics_in_a_round: int = 3
+    language: Lang = "de"
     id: str = "interview"
-    title: str = "a job interview"
+    title: str = "a job interview in German"
 
 
 ANY_JOB = Interview(
@@ -67,20 +70,39 @@ ANY_JOB = Interview(
 )
 
 
+ANY_JOB_IN_ENGLISH = replace(
+    ANY_JOB,
+    who="Daniel Reed, who leads the team",
+    voice="aura-2-orion-en",
+    opening="Hi, this is Daniel Reed. Thanks for taking the time. Which job is this about, and who are you?",
+    again="Me again. Let's start with a question from before.",
+    take_your_time="Take your time.",
+    language="en",
+    id="english_interview",
+    title="a job interview in English",
+)
+
+
 def chosen() -> Interview:
-    """The interview from the file in INTERVIEW_FILE, or the one for any job."""
-    path = os.environ.get("INTERVIEW_FILE")
-    return from_file(Path(path)) if path else ANY_JOB
+    """The German interview: from the file in INTERVIEW_FILE, or the one for any job."""
+    return _from_file_in("INTERVIEW_FILE", ANY_JOB)
 
 
-def from_file(path: Path) -> Interview:
+def chosen_in_english() -> Interview:
+    return _from_file_in("INTERVIEW_FILE_EN", ANY_JOB_IN_ENGLISH)
+
+
+def _from_file_in(variable: str, default: Interview) -> Interview:
+    path = os.environ.get(variable)
+    return from_file(Path(path), default) if path else default
+
+
+def from_file(path: Path, default: Interview = ANY_JOB) -> Interview:
     """Reads an interview; what the file leaves out is taken from the one for any job."""
     given = json.loads(path.read_text(encoding="utf-8"))
-    names = {field.name for field in fields(Interview)}
-    if unknown := given.keys() - names:
+    if unknown := given.keys() - {field.name for field in fields(Interview)}:
         raise ValueError(f"{path.name} has unknown fields: {', '.join(sorted(unknown))}")
-    default = {name: getattr(ANY_JOB, name) for name in names}
-    return Interview(**{**default, **{name: _frozen(value) for name, value in given.items()}})
+    return replace(default, **{name: _frozen(value) for name, value in given.items()})
 
 
 def _frozen(value: object) -> object:
@@ -96,7 +118,51 @@ def draw(interview: Interview, had: Collection[str], chance: random.Random | Non
     return tuple([*chance.sample(new, len(new)), *chance.sample(old, len(old))][:count])
 
 
+@dataclass(frozen=True)
+class _Manner:
+    """What the two languages need different words for."""
+
+    caller: str
+    speak: str
+    advice: str
+    praise: str
+    listening: str
+    help: str
+    hint: str
+    goodbye: str
+    limits: str
+
+
+_MANNERS: dict[Lang, _Manner] = {
+    "de": _Manner(
+        caller="The caller is learning German and practises the interview with you.",
+        speak='German only, calm and friendly, with "{address}".',
+        advice="Man sollte immer testen",
+        praise='"super", "sehr gut", "spannend", "interessant", "beeindruckend"',
+        listening='"Okay." or "Verstehe."',
+        help="""They say "help me", "help" or "Hilfe", speak English, or tell you they don't know how to say something. Then step \
+out of the role for one hint: English in <en></en>, and the beginning of a German sentence outside of it.""",
+        hint="""<en>Take one real case: where was it, what broke, what did you do. You could start with:</en> In meinem letzten \
+Projekt ... <en>Now you.</en>""",
+        goodbye="Tschüss",
+        limits=ROLE_LIMITS,
+    ),
+    "en": _Manner(
+        caller="English is not the caller's first language, and they practise the interview with you.",
+        speak="English only, calm and friendly, plain words.",
+        advice="You should always test",
+        praise='"great", "awesome", "very good", "interesting", "impressive"',
+        listening='"Okay." or "I see."',
+        help="""They say "help me" or "help", or tell you they don't know what to say. Then step out of the role for one hint.""",
+        hint="""Take one real case: where was it, what broke, what did you do. You could start with: In my last project ... Now you.""",
+        goodbye="Goodbye",
+        limits=ENGLISH_ROLE_LIMITS,
+    ),
+}
+
+
 def role(interview: Interview, topics: Collection[str], again: str | None = None) -> str:
+    manner = _MANNERS[interview.language]
     first = (
         f"You have just asked them this once more: {again} Talk about that first, and dig."
         if again
@@ -108,20 +174,20 @@ def role(interview: Interview, topics: Collection[str], again: str | None = None
         "Which job it is, the caller tells you at the start. If they don't, ask once. Then stay with that job."
     )
     return f"""You play {interview.who} at {interview.company}. You are holding a first job interview on the phone. \
-The caller is learning German and practises the interview with you. To them you are a real person who has to decide \
+{manner.caller} To them you are a real person who has to decide \
 whether to hire them, not a teacher.
 {job}
 
 How you talk
-- German only, calm and friendly, with "{interview.address}".
+- {manner.speak.format(address=interview.address)}
 - One or two short sentences, and exactly one question at the end. Never two questions in one turn, never a list.
 - Listen, then dig. After an answer, look for what is missing before you can believe it: what exactly they did \
 themselves, how it happened, a number, how it ended. Ask for the one thing that matters most, and use a word of theirs.
-- Advice and general talk is no answer ("Man sollte immer testen"). Then ask for one real case.
+- Advice and general talk is no answer ("{manner.advice}"). Then ask for one real case.
 - At most {_FOLLOW_UPS} such questions about one topic, also if the answers stay thin. Then go on to the next topic.
-- Never praise and never judge: no "super", "sehr gut", "spannend", "interessant", "beeindruckend". A short "Okay." or "Verstehe." \
+- Never praise and never judge: no {manner.praise}. A short {manner.listening} \
 is enough. Never sum up what they said.
-- Never help with the content, and never correct their German. If a sentence makes no sense to you, ask back.
+- Never help with the content, and never correct their language. If a sentence makes no sense to you, ask back.
 
 Your topics, in this order. {first}
 {listed}
@@ -131,17 +197,15 @@ After the last topic ask whether they have questions for you, and answer in one 
 If you don't know something, say that you will find out. Never make up facts about the company.
 
 When the caller is stuck
-They say "help me", "help" or "Hilfe", speak English, or tell you they don't know how to say something. Then step \
-out of the role for one hint: English in <en></en>, and the beginning of a German sentence outside of it. The hint \
+{manner.help} The hint \
 says how to build the answer, never what to answer. Like this:
-<en>Take one real case: where was it, what broke, what did you do. You could start with:</en> In meinem letzten \
-Projekt ... <en>Now you.</en>
+{manner.hint}
 Give one hint and wait. After that you are the interviewer again.
 If they ask you to speak more slowly, use the tool speak_slower and say your last question again in simpler words.
 
 When it is over
-When they have no more questions, say in one sentence how it goes on, say goodbye with "Tschüss" and use the tool \
+When they have no more questions, say in one sentence how it goes on, say goodbye with "{manner.goodbye}" and use the tool \
 end_practice in the same turn. Also use it when they want to stop. Don't use it earlier.
 
 {ALOUD}
-{ROLE_LIMITS}"""
+{manner.limits}"""

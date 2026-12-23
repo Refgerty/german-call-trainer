@@ -3,17 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Listen to a call: German call trainer</title>
-  <meta name="description" content="A whole phone call with a German voice agent: the sound, every word, and how long each answer took.">
+  <title>{title}: German call trainer</title>
+  <meta name="description" content="{description}">
   <style>{css}</style>
 </head>
 <body>
   <main class="booth">
     <div class="panel">
       <header>
-        <h1>Listen to a call</h1>
-        <p class="lead">People learning German are afraid of the phone. Here they can practise: an AI picks up, asks
-          its questions in German, and afterwards tells the caller what to fix.</p>
+        <h1>{title}</h1>
+        <p class="lead">{lead}</p>
+        <p class="other">{other}</p>
       </header>
       <section class="player" aria-label="Recording">
         <p class="now" id="now">{who_calls}</p>
@@ -32,9 +32,7 @@
   <article class="notes">
     <section>
       <h2>What you hear</h2>
-      <p>The caller is not a person. A second AI plays someone at level A2 to B1 and makes typical mistakes on purpose.
-        Its voice goes through a phone filter: 300 to 3400 Hz, a mobile codec, some noise. Nothing was cut,
-        only the volume was raised.</p>
+      <p>{what_you_hear}</p>
       <p>The number next to each caller line is the wait: from the last sound of the caller to the first sound of the
         answer.</p>
     </section>

@@ -1,0 +1,37 @@
+{
+ "title": "Listen to a job interview",
+ "description": "A whole practice job interview with a voice agent: the sound, every word, how long each answer took, and the review at the end.",
+ "lead": "Most people prepare for a job interview in their head. Here they do it aloud: an AI calls, asks for the one real case behind every general answer, and afterwards names the answer to practise again.",
+ "other": {
+  "page": "index.html",
+  "title": "Or a phone call in German, with corrections"
+ },
+ "what_you_hear": "The applicant is not a person. A second AI plays Pavel. It was told to give only general advice on one topic, so that the review has something to find. Its voice goes through a phone filter: 300 to 3400 Hz, a mobile codec, some noise. Nothing was cut, only the volume was raised.",
+ "who_calls": "Pavel wants to be a software engineer",
+ "facts": [
+  [
+   "2.6 s",
+   "median wait for the interviewer here, 3.0 s at most. Two and a half of them are on purpose: people stop to think in the middle of an answer."
+  ],
+  [
+   "0 of 12",
+   "silences of one to two seconds in an answer were interrupted. Of four that lasted longer, three were."
+  ],
+  [
+   "24 of 24",
+   "reviews of six written interviews named the answer that was weak on purpose, or rightly none. In the run before it was 17 of 18: one came back empty, and now such a review is asked for again."
+  ],
+  [
+   "0",
+   "real applicants have used it so far."
+  ]
+ ],
+ "wrong": [
+  "Pavel says that his script “warns at eighty percent”. The recogniser writes “warns that eighty percent”, and the coach reads it out like that.",
+  "The review is not ready in time. So the coach has to say “Still reading. One more moment.”"
+ ],
+ "how": [
+  "LiveKit carries the call. Deepgram Flux listens and decides when the caller has finished, DeepSeek V4.1 Flash asks the questions, Deepgram Aura-2 says them. The interviewer gets three of nine topics for each round. When an answer stays general, he asks for the one real case. Here he does it once, gets more advice and moves on.",
+  "After the goodbye the model only says which answer was the weakest and which of five things it lacked. The question is taken from the call itself, the quoted words have to be the caller's own, “there was no number” is dropped if there was one, and the advice is written down in the code. The next round starts with that question."
+ ]
+}

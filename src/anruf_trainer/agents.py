@@ -29,7 +29,7 @@ from livekit.agents.voice import ConversationItemAddedEvent, ErrorEvent, SpeechH
 from . import engines, interview, prompts, sounds
 from .heard import Word
 from .interview import Interview
-from .interview_review import NOT_WEIGHED, German, Told, aloud_german, aloud_told, check_german, check_told
+from .interview_review import NOT_WEIGHED, German, Told, aloud_german, aloud_told, check_german, check_told, what_next
 from .judge import Judge
 from .listening import Listening
 from .names import PART
@@ -43,7 +43,7 @@ from .voices import Voice, read_aloud
 
 log = logging.getLogger(__name__)
 
-CallName = Literal["doctor", "office", "flat", "interview"]
+CallName = Literal["doctor", "office", "flat", "interview", "english_interview"]
 SILENT_AFTER_SECONDS = 9.0
 _PRACTICE_SECONDS = 360
 _INTERVIEW_SECONDS = 780
@@ -55,11 +55,16 @@ _REVIEW_IS_LATE_SECONDS = (7.0, 12.0)  # after each of these the coach says that
 _ASKS_FOR = {
     "speak_slower": re.compile(r"langsam|schnell|slow|fast\b", re.IGNORECASE),
     "end_practice": re.compile(
-        r"tschüss|cheese|wiederhör|wiederseh|bye|stopp?\b|aufhör|aufleg|beend|schluss|reicht|enough|finish|nein|keine", re.IGNORECASE
+        r"tschüss|cheese|wiederhör|wiederseh|stopp?\b|aufhör|aufleg|beend|schluss|reicht|nein|keine"
+        r"|bye|enough|finish|hang up|have to go|\bno\b|that's all",
+        re.IGNORECASE,
     ),
 }
 _A_REQUEST_IS_SHORT = 20  # words
-_FAREWELL = re.compile(r"\b(wiederhören|wiederschauen|wiedersehen|tschüss?)\b", re.IGNORECASE)
+_FAREWELL: dict[Lang, re.Pattern[str]] = {
+    "de": re.compile(r"\b(wiederhören|wiederschauen|wiedersehen|tschüss?)\b", re.IGNORECASE),
+    "en": re.compile(r"\b(good)?bye\b[^?]*$", re.IGNORECASE),
+}
 
 
 class Part(Agent):
@@ -156,7 +161,8 @@ class Coach(Part):
     """Picks up and finds out which call the caller wants to practise."""
 
     def __init__(self, call: Call, judge: Judge, line_ready: asyncio.Event) -> None:
-        super().__init__(call, judge, prompts.coach([*SCENARIOS.values(), interview.chosen()]), _coach_voices())
+        calls = [*SCENARIOS.values(), interview.chosen(), interview.chosen_in_english()]
+        super().__init__(call, judge, prompts.coach(calls), _coach_voices())
         self._line_ready = line_ready
 
     async def on_enter(self) -> None:
@@ -197,7 +203,7 @@ class OtherSide(Part):
     most_seconds = _PRACTICE_SECONDS
 
     def __init__(self, call: Call, judge: Judge, scenario: Scenario | Interview) -> None:
-        voices = {"de": engines.voice(scenario.voice), "en": engines.voice(engines.COACH_ENGLISH)}
+        voices = {**_coach_voices(), self.base: engines.voice(scenario.voice)}
         super().__init__(call, judge, self._role(call, scenario), voices)
         self._scenario, self.name = scenario, scenario.id
         self._over = False
@@ -214,10 +220,17 @@ class OtherSide(Part):
         first = self._call.begin(self._scenario.id)
         briefing = f"{self._scenario.briefing} {prompts.STUCK}" if first else prompts.ONCE_MORE
         say = self.session.say
-        say(f"<en>{briefing}</en>", allow_interruptions=False, add_to_chat_ctx=False)
+        by_the_coach = self._by_the_coach(briefing)
+        say(f"<en>{briefing}</en>", audio=by_the_coach, allow_interruptions=False, add_to_chat_ctx=False)
         say("", audio=_frames(sounds.ringing(engines.SAMPLE_RATE)), allow_interruptions=False, add_to_chat_ctx=False)
         say(self._opening(), allow_interruptions=False)
         self._start(self._time_limit())
+
+    def _by_the_coach(self, words: str) -> Any:
+        """The way into the call is told by the coach, also where the other side speaks English too."""
+        if self.base == "de":
+            return NOT_GIVEN  # English has the coach's voice here anyway, and it is warm already
+        return read_aloud(_at_once(words), "en", _coach_voices(), _without_quiet_start)
 
     async def on_exit(self) -> None:
         self.session.off("conversation_item_added", self._on_words)
@@ -227,7 +240,7 @@ class OtherSide(Part):
         self, audio: AsyncIterable[rtc.AudioFrame], model_settings: ModelSettings
     ) -> AsyncIterator[stt.SpeechEvent]:
         """Two recognisers listen here: the conversation goes by the first, the review needs both."""
-        twice = overheard(audio, engines.second_ear(), self._call.hear_again)
+        twice = overheard(audio, engines.second_ear(self.base), self._call.hear_again)
         async for event in super().stt_node(twice, model_settings):
             yield event
 
@@ -236,7 +249,7 @@ class OtherSide(Part):
         words = event.item
         if self._broken or not isinstance(words, llm.ChatMessage) or words.role != "assistant":
             return
-        if _FAREWELL.search(words.text_content or ""):
+        if _FAREWELL[self.base].search(words.text_content or ""):
             self._hang_up()
 
     async def on_silence(self, times: int) -> None:
@@ -288,14 +301,15 @@ class Interviewer(OtherSide):
     most_seconds = _INTERVIEW_SECONDS
 
     def __init__(self, call: Call, judge: Judge, held: Interview) -> None:
-        self.terms = held.keyterms or engines.KEYTERMS
-        self._once_more = call.weak_question
+        self.base, self.hears = held.language, (held.language,)
+        self.terms = held.keyterms or (engines.KEYTERMS if held.language == "de" else ())
+        self._once_more = call.weak_questions.get(held.id)
         super().__init__(call, judge, held)
 
     def _role(self, call: Call, held: Interview) -> str:
         topics = interview.draw(held, call.topics)
         call.topics |= frozenset(topics)
-        return interview.role(held, topics, again=call.weak_question)
+        return interview.role(held, topics, again=self._once_more)
 
     def _opening(self) -> str:
         return f"{self._scenario.again} {self._once_more}" if self._once_more else self._scenario.opening
@@ -322,7 +336,9 @@ class Interviewer(OtherSide):
 
     def _debrief(self) -> Debrief:
         told = asyncio.create_task(self._judge.weigh(self._scenario, self._call.evidence))
-        german = asyncio.create_task(self._judge.correct(self._scenario, self._call.evidence))
+        german = None
+        if self.base == "de":
+            german = asyncio.create_task(self._judge.correct(self._scenario, self._call.evidence))
         return InterviewDebrief(self._call, self._judge, self._scenario, told, german)
 
 
@@ -405,7 +421,8 @@ class Debrief(Part):
 
 class InterviewDebrief(Debrief):
     """After an interview the answers come first, and the German follows: checking it takes longer than reading out
-    the first half. The weakest answer is remembered: the next round starts with that question."""
+    the first half. After one in English there is no second half. The weakest answer is remembered: the next round
+    starts with that question."""
 
     def __init__(
         self,
@@ -413,18 +430,21 @@ class InterviewDebrief(Debrief):
         judge: Judge,
         held: Interview,
         told: asyncio.Task[Told | None],
-        german: asyncio.Task[German | None],
+        german: asyncio.Task[German | None] | None,
     ) -> None:
         super().__init__(call, judge, held, told)
         self._german = german
 
     async def _tell_all(self) -> None:
-        self._call.weak_question = None
+        self._call.remember_weak(self._scenario.id, "")
         told = await self._patiently(self._review)
-        if told is None and await self._german is None:
+        if told is None and (self._german is None or await self._german is None):
             await self._tell(prompts.NO_REVIEW)
             return
         first = await self._tell(self._spoken(told) if told else NOT_WEIGHED)
+        if self._german is None:
+            await self._tell(what_next(self._weak_question))
+            return
         await first.wait_for_playout()
         text = self._corrections(await self._patiently(self._german))
         if first.interrupted:  # the caller has asked something: the rest comes when they want to hear it
@@ -434,25 +454,31 @@ class InterviewDebrief(Debrief):
 
     def _spoken(self, review: Told) -> str:
         checked = check_told(review, self._call.evidence)
-        self._call.weak_question = checked.asked or None
+        self._call.remember_weak(self._scenario.id, checked.asked)
         log.info(
             "interview: %d questions, longest answer %.0f s, strong=%s lack=%s dropped=%s",
             checked.questions, checked.longest, bool(checked.strong), checked.gap and checked.gap.lack,
             [reason.name for _, reason in checked.dropped],
         )
-        return aloud_told(checked)
+        return aloud_told(checked, self._scenario.language)
 
     def _corrections(self, review: German | None) -> str:
         checked = check_german(review, self._call.evidence) if review else None
         if checked:
             log.info("german: fixes=%d dropped=%s", len(checked.fixes), [reason.name for _, reason in checked.dropped])
-        return aloud_german(checked, self._call.weak_question)
+        return aloud_german(checked, self._weak_question)
+
+    @property
+    def _weak_question(self) -> str | None:
+        return self._call.weak_questions.get(self._scenario.id)
 
 
 def practice(call: Call, judge: Judge, name: CallName) -> OtherSide:
     """The person who picks up."""
     if name == "interview":
         return Interviewer(call, judge, interview.chosen())
+    if name == "english_interview":
+        return Interviewer(call, judge, interview.chosen_in_english())
     return OtherSide(call, judge, SCENARIOS[name])
 
 

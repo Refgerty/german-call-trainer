@@ -15,8 +15,17 @@ from livekit.agents import DEFAULT_API_CONNECT_OPTIONS, AgentSession, APIStatusE
 from livekit.agents.voice.io import TimedString
 
 from anruf_trainer import agents, prompts
-from anruf_trainer.interview import ANY_JOB
-from anruf_trainer.interview_review import ADVICE, NOT_CHECKED, NOT_WEIGHED, WHAT_NEXT, Gap, German, Told
+from anruf_trainer.interview import ANY_JOB, ANY_JOB_IN_ENGLISH
+from anruf_trainer.interview_review import (
+    ADVICE,
+    NOT_CHECKED,
+    NOT_WEIGHED,
+    WHAT_NEXT,
+    WHAT_NEXT_WITHOUT_GAP,
+    Gap,
+    German,
+    Told,
+)
 from anruf_trainer.review import Fix, Review
 from anruf_trainer.scenarios import DOCTOR, OFFICE
 from anruf_trainer.state import Call
@@ -61,6 +70,7 @@ class Judge:
         self.german = german
         self.seconds = seconds
         self.asked = []
+        self.corrected = 0
 
     async def review(self, scenario, turns):
         self.asked.append((scenario.id, turns))
@@ -70,6 +80,7 @@ class Judge:
     weigh = review
 
     async def correct(self, _interview, _turns):
+        self.corrected += 1
         await asyncio.sleep(self.seconds)
         return self.german
 
@@ -300,6 +311,40 @@ def test_first_what_was_told_and_then_the_german(told, german, last):
         assert ADVICE["no_case"] in result.part.instructions and last[1].partition(".")[0] in result.part.instructions
 
 
+A_CASE = "Tell me about something that broke at work. What did you do first?"
+IN_ENGLISH = ("An interview in English.", "I am Anna, it is about the job as a cook.", "You should always test well.")
+
+
+def in_english(told, *answers, more=()):
+    judge = Judge(told)
+    script = Script({"start_practice": {"call": "english_interview"}}, A_CASE, "Thanks, you will hear from us. Goodbye.", *answers)
+    return after(*IN_ENGLISH, *more, model=script, judge=judge), judge
+
+
+def test_an_english_interview_is_english_from_the_first_word_to_the_review():
+    weak = Told(strong=None, gap=Gap(turn=4, said="always test well", lack="no_case"))
+    result, judge = in_english(weak)
+    assert heard_in[1] == ("en",) and ANY_JOB_IN_ENGLISH.opening in result.said
+    assert isinstance(result.part, agents.InterviewDebrief) and judge.corrected == 0
+    review, last = result.said[-2:]
+    assert f"The question was: {A_CASE} You said: Always test well. {ADVICE['no_case']}" in review
+    assert last == WHAT_NEXT and "<de>" not in review
+
+
+@pytest.mark.parametrize(("told", "last"), [(Told(strong=None, gap=None), WHAT_NEXT_WITHOUT_GAP), (None, prompts.NO_REVIEW)])
+def test_an_english_interview_without_a_gap_or_without_a_review(told, last):
+    result, _ = in_english(told)
+    assert result.said[-1] == last
+
+
+def test_a_weak_german_answer_does_not_open_the_english_interview():
+    english = ({"start_practice": {"call": "english_interview"}},)
+    result = after(*ANSWERS, "Now one in English.", model=Script(*AN_INTERVIEW, *english), judge=Judge(WEAK))
+    assert result.part.name == "english_interview"
+    assert result.said[-1] == ANY_JOB_IN_ENGLISH.opening
+    assert result.call.weak_questions == {"interview": WENT_WRONG}
+
+
 def test_two_rounds_ask_about_different_things():
     call = Call()
     for _ in range(2):
@@ -451,6 +496,8 @@ def test_the_silence_after_an_answer_counts_from_the_last_word(monkeypatch):
     ("Ich möchte jetzt aufhören.", ["end_practice"]),
     ("Nein, ich habe keine Fragen mehr.", ["end_practice"]),
     ("Danke, tschüss.", ["end_practice"]),
+    ("No, I have no questions.", ["end_practice"]),
+    ("I am Pavel, a software engineer.", []),
     ("Ich musste sehr schnell lernen, wie man einen vollen Server wieder zum Laufen bringt, und das hat am Ende auch "
      "wirklich gut geklappt, ohne Schaden.", []),
 ])

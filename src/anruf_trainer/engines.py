@@ -74,11 +74,11 @@ def ears(
     )
 
 
-def second_ear() -> deepgram.STT:
-    """Another model for the same German. It is slower to finish, which does not matter: nobody waits for it."""
+def second_ear(language: str = "de") -> deepgram.STT:
+    """Another model for the same words. It is slower to finish, which does not matter: nobody waits for it."""
     return deepgram.STT(
         model="nova-3",
-        language="de",
+        language=language,
         interim_results=False,
         punctuate=False,
         filler_words=False,

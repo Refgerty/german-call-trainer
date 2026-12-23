@@ -23,7 +23,16 @@ from livekit.agents import AgentSession, llm
 
 from anruf_trainer import agents, engines, interview
 from anruf_trainer.heard import Turn
-from anruf_trainer.interview_review import CheckedTold, German, Told, aloud_german, aloud_told, check_german, check_told
+from anruf_trainer.interview_review import (
+    CheckedTold,
+    German,
+    Told,
+    aloud_german,
+    aloud_told,
+    check_german,
+    check_told,
+    what_next,
+)
 from anruf_trainer.judge import Judge, judge_of
 from anruf_trainer.minds import MINDS
 from anruf_trainer.speech import without_tags
@@ -38,11 +47,16 @@ PLANTED = {
     "advice": frozenset({"no_case", "not_answered"}),
     "we": frozenset({"no_own_part"}),
 }
-PRAISE = re.compile(r"\b(super|toll|spannend|interessant|beeindruckend|großartig|klasse|sehr gut|sehr schön|prima|perfekt)\b", re.I)
+PRAISE = re.compile(
+    r"\b(super|toll|spannend|interessant|beeindruckend|großartig|klasse|sehr gut|sehr schön|prima|perfekt"
+    r"|great|awesome|very good|interesting|impressive|excellent|perfect|amazing|love that)\b",
+    re.I,
+)
 
 
 @dataclass
 class Held:
+    held: interview.Interview
     kind: str
     turns: tuple[Turn, ...]
     by_itself: bool
@@ -58,6 +72,8 @@ class Held:
     def aloud(self) -> str:
         if not self.checked:
             return "no review"
+        if self.held.language == "en":
+            return f"{aloud_told(self.checked, 'en')} {what_next(self.checked.asked)}"
         german = check_german(self.german, self.turns) if self.german else None
         return f"{aloud_told(self.checked)} {aloud_german(german, self.checked.asked)}"
 
@@ -75,11 +91,15 @@ class Held:
                 found.append(f"praise: {text}")
             if len(re.findall(r"[.!?]+(?:\s|$)", text)) > 3:
                 found.append(f"too long: {text}")
-            if re.search(r"\bSie\b|\bIhnen\b" if "du" == self.address else r"\b(du|dir|dich)\b", text):
-                found.append(f"address: {text}")
+            if re.search(self._foreign, text):
+                found.append(f"address or language: {text}")
         return found
 
-    address: str = "Sie"
+    @property
+    def _foreign(self) -> str:
+        if self.held.language == "en":
+            return r"\b(Sie|du|und|ich|nicht)\b"
+        return r"\bSie\b|\bIhnen\b" if self.held.address == "du" else r"\b(du|dir|dich)\b"
 
 
 async def one(mind: llm.LLM, judge: Judge, caller: Learner, held: interview.Interview, kind: str) -> Held:
@@ -96,7 +116,8 @@ async def one(mind: llm.LLM, judge: Judge, caller: Learner, held: interview.Inte
 
     async def weigh(scenario: interview.Interview, turns: Sequence[Turn]) -> Told | None:
         seen["turns"] = tuple(turns)
-        seen["told"], seen["german"] = await asyncio.gather(judge.weigh(scenario, turns), judge.correct(scenario, turns))
+        german = judge.correct(scenario, turns) if held.language == "de" else asyncio.sleep(0)
+        seen["told"], seen["german"] = await asyncio.gather(judge.weigh(scenario, turns), german)
         done.set()
         return seen["told"]
 
@@ -116,7 +137,7 @@ async def one(mind: llm.LLM, judge: Judge, caller: Learner, held: interview.Inte
             break
     turns = seen.get("turns") or call.turns
     await session.aclose()
-    return Held(kind, turns, by_itself, seen.get("told"), seen.get("german"), call.topics, held.address)
+    return Held(held, kind, turns, by_itself, seen.get("told"), seen.get("german"), call.topics)
 
 
 async def main() -> None:
@@ -124,12 +145,14 @@ async def main() -> None:
     parser.add_argument("--mind", choices=MINDS, default="claude")
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--only", choices=PLANTED, nargs="+", default=list(PLANTED))
+    parser.add_argument("--english", action="store_true")
     parser.add_argument("--file", type=Path, help="an interview of your own")
     parser.add_argument("--show", action="store_true", help="print the interviews")
     args = parser.parse_args()
     _without_a_room()
     mind = MINDS[args.mind]
-    held = interview.from_file(args.file) if args.file else interview.ANY_JOB
+    any_job = interview.ANY_JOB_IN_ENGLISH if args.english else interview.ANY_JOB
+    held = interview.from_file(args.file, any_job) if args.file else any_job
     live, judge, caller = engines.LiveMind(mind), judge_of(mind), learner_of(mind)
     results = await asyncio.gather(*(one(live, judge, caller, held, kind) for kind in args.only for _ in range(args.runs)))
     for result in results:

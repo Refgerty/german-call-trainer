@@ -7,7 +7,7 @@ anthropic = pytest.importorskip("anthropic")
 
 from anruf_trainer.heard import Turn
 from anruf_trainer.interview import ANY_JOB
-from anruf_trainer.interview_review import German, Told
+from anruf_trainer.interview_review import Gap, German, Told
 from anruf_trainer.judge import NO_THINKING, Judge, by_tool
 from anruf_trainer.review import Review
 from anruf_trainer.scenarios import DOCTOR
@@ -86,6 +86,17 @@ def test_an_interview_is_read_twice_and_without_its_goodbye():
         client = FakeClaude(text=answer.model_dump_json())
         assert asyncio.run(getattr(Judge(client), ask)(ANY_JOB, talk)) == answer
         assert client.asked["messages"][0]["content"].splitlines()[-1] == "2. Caller: Ich brauche ein Termin."
+
+
+def test_a_review_that_found_nothing_at_all_is_asked_for_once_more():
+    found = Told(strong=None, gap=Gap(turn=2, said="ein Termin", lack="no_case"))
+
+    class NothingAtFirst(FakeClaude):
+        async def _create(self, **request):
+            self._text = (found if self.asked else Told(strong=None, gap=None)).model_dump_json()
+            return await super()._create(**request)
+
+    assert asyncio.run(Judge(NothingAtFirst()).weigh(ANY_JOB, TURNS)) == found
 
 
 def test_nobody_is_asked_about_an_interview_without_an_answer():

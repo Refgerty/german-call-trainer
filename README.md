@@ -6,12 +6,14 @@ program can prove you said.
 
 A phone call is the hardest part of a new language: no face, no gestures, and somebody at work who has no time.
 
-**[Listen to a whole call](https://refgerty.github.io/german-call-trainer/)**, with every word, every wait and what went wrong in it.
+**[Listen to a whole call](https://refgerty.github.io/german-call-trainer/)** or to
+**[a job interview in English](https://refgerty.github.io/german-call-trainer/interview.html)**, with every word, every wait
+and what went wrong in it.
 
 ## A call
 
 1. You press **Call**. A coach asks in English which call you want: the doctor, the city office, a flat viewing or a
-   job interview.
+   job interview, in German or in English.
 2. It rings. Somebody picks up in German, the way people at work do: friendly, brisk, one question after the other.
    In every call one thing does not go smoothly. The doctor has nothing free this week. The clerk uses a word that
    nobody knows. The flat has many other visitors.
@@ -38,8 +40,12 @@ The model only says which answer was the weakest and why. The question comes fro
 yours, "there was no number" is dropped if you said one, and the length of an answer is measured. The advice is written
 down in the code, one sentence for each of the five gaps.
 
-For an interview of your own, put the job, the person and the topics into a JSON file and set `INTERVIEW_FILE`. The
-fields are in `src/anruf_trainer/interview.py`, and what you leave out is taken from there.
+The same interview comes in English, with another person and another voice. Then only what you tell is reviewed, not your
+English.
+
+For an interview of your own, put the job, the person and the topics into a JSON file and set `INTERVIEW_FILE`, or
+`INTERVIEW_FILE_EN` for the English one. The fields are in `src/anruf_trainer/interview.py`, and what you leave out is
+taken from there.
 
 ## Why the review is short
 
@@ -100,6 +106,11 @@ The German of the other side is good, not perfect. Claude Code read 250 of its a
 | the right answer and the right gap, or rightly none | 22 of 24 | 21 of 21 |
 | planted mistakes in the German found | 16 of 18 | 19 of 22 |
 | false corrections | 1 | 0 |
+
+In English, with six interviews nobody tuned anything to (`--english`): 17 of 18. The last review came back empty, with
+nothing strong and nothing weak in it. Such a review is now asked for a second time, and then it was 24 of 24. In two
+whole interviews at phone quality (`bench/record.py`) the caller waited 2.6 seconds for the next question, 3.4 at most
+(median of 21).
 
 What they told and how they said it are read by two requests at the same time. One request for both took 18 seconds for
 a long interview, and 25 once (median of 6). Apart, the first half is there after 5.5 seconds and the German after 8, and
@@ -199,7 +210,8 @@ cents a minute, half a cent of it for the second recogniser.
   says "I found no mistake that I am sure about" and not "your German was perfect". It can still praise a sentence
   that had a small mistake in it.
 - It judges grammar and words, not pronunciation.
-- In an interview it hears whether there is a story, not whether it is true.
+- In an interview it hears whether there is a story, not whether it is true. After one in English it says nothing about
+  your English.
 - Accents of real learners are not tested. Synthetic voices speak too clearly.
 - The learners in all measurements were played by a model or written by hand. Real ones will find other gaps.
 - The page has no limit on calls per visitor. Do not put it on the open internet like this.
@@ -228,7 +240,7 @@ real then, the answers are not.
 | | |
 |---|---|
 | `src/anruf_trainer/scenarios.py`, `prompts.py` | the three phone calls, and what the voices are told |
-| `interview.py`, `interview_review.py` | the job interview: topics, how they dig, and what may be said about an answer |
+| `interview.py`, `interview_review.py` | the job interview in both languages: topics, how they dig, and what may be said about an answer |
 | `agents.py` | coach, other side, review: who speaks when and which tool leads where |
 | `review.py`, `heard.py`, `judge.py` | the review and the checks it has to pass |
 | `second_ear.py` | the second recogniser, whose only job is to confirm what the first one heard |

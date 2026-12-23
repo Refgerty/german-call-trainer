@@ -1,6 +1,6 @@
 """Whole calls over the real line: does every step happen, and how long does a caller wait for an answer?
 
-    python bench/line.py                       # four calls at once, about three minutes
+    python bench/line.py                       # every call at once, about five minutes
     python bench/line.py --only interview
     python bench/line.py --phone 25            # the caller sounds as on a phone in a quiet room, 10 is a street
 
@@ -35,6 +35,7 @@ from bench.phone import RATE, Phone, spoken
 from bench.run_review import holds
 
 ENGLISH, HER, HIM = "aura-2-apollo-en", "aura-2-elara-de", "aura-2-julius-de"
+LEAVES_IN_ENGLISH = "Thank you, I have to go now. Goodbye."
 HELP, SLOWER = "Hilfe, ich weiß nicht, wie man das sagt.", "Können Sie bitte langsamer sprechen?"
 LEAVES = "Vielen Dank, ich muss jetzt leider auflegen. Auf Wiederhören."
 _CORRECTION = re.compile(r"I heard <de>(.*?)</de> Better: <de>(.*?)</de>")
@@ -48,6 +49,7 @@ class Caller:
     goodbye: str
     asides: Mapping[int, str]  # said at this turn instead of an answer
     must_hear: tuple[str, ...] = ()
+    part: str = ""  # instructions of their own for the model that plays them
 
 
 CALLERS = (
@@ -55,8 +57,10 @@ CALLERS = (
     Caller("office", "I would like to practise the city office.", HIM, "I want to stop now, bye.", {3: SLOWER, 5: LEAVES}),
     Caller("flat", "A flat viewing.", HER, "Stop here, thank you.", {5: LEAVES}),
     Caller("interview", "A job interview, please.", HIM, "Stop here, please.", {5: LEAVES}),
+    Caller("english_interview", "An interview in English, please.", ENGLISH, "Stop here, please.", {5: LEAVES_IN_ENGLISH}),
 )
-CALLS = {**SCENARIOS, "interview": interview.chosen()}  # needs the same INTERVIEW_FILE as the line
+INTERVIEWS = (interview.chosen(), interview.chosen_in_english())  # needs the same INTERVIEW_FILE(_EN) as the line
+CALLS = {**SCENARIOS, **{held.id: held for held in INTERVIEWS}}
 
 
 @dataclass
@@ -75,13 +79,12 @@ class Practice:
 
     async def run(self) -> Practice:
         await self.phone.dial(os.environ.get("TRAINER_WEB", "http://127.0.0.1:8120"), os.environ["LIVEKIT_URL"])
-        scenario = CALLS[self.caller.call]
         await self._my_turn()
         await self._say("coach", ENGLISH, self.caller.choice)
         for number in range(1, max(self.caller.asides) + 1):
             if not await self._my_turn() or prompts.ONE_MOMENT in self.talk[-1][1]:
                 break
-            words = self.caller.asides.get(number) or await self.learner.next(scenario, self.talk[1:])
+            words = self.caller.asides.get(number) or await self._next_words()
             await self._say("other side", self.caller.voice, words)
         await self.phone.my_turn(quiet=0.6, within=60, after="stop here")
         await self._say("coach", ENGLISH, self.caller.goodbye)
@@ -90,6 +93,11 @@ class Practice:
         await self.phone.hang_up()
         self._report()
         return self
+
+    async def _next_words(self) -> str:
+        if self.caller.part:
+            return await self.learner.say(self.caller.part, self.talk[1:])
+        return await self.learner.next(CALLS[self.caller.call], self.talk[1:])
 
     async def _my_turn(self) -> bool:
         mine = await self.phone.my_turn(quiet=0.6, within=30)
