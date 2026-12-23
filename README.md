@@ -240,14 +240,17 @@ keyed hash of their address, and the key is thrown away every day.
 With [LiveKit SIP](https://docs.livekit.io/sip/) next to the server the same agent answers a real number.
 
 ```mermaid
-flowchart LR
-  caller["A phone"] --> twilio["Twilio number,<br>Elastic SIP Trunk"] --> sip["LiveKit SIP"] --> room["One room<br>for each call"]
-  page["The page with<br>the button"] --> room
-  room --> flux["Flux: the words,<br>and when a turn is over"] --> mind["The model:<br>answers, reviews"]
-  room --> nova["Nova-3:<br>second opinion"] --> checks["Checks in code"]
+flowchart TD
+  phone["A phone: Twilio number,<br>Elastic SIP Trunk,<br>LiveKit SIP"] --> room["One room for each call"]
+  page["The page with the button"] --> room
+  room --> flux["Flux: the words,<br>and when a turn is over"]
+  room --> nova["Nova-3:<br>a second opinion"]
+  flux --> model["The model"]
   flux --> checks
-  mind -- "proposes a correction" --> checks -- "only what is proven" --> voice["Voices"]
-  mind -- "answers" --> voice --> room
+  nova --> checks["Checks in code"]
+  model -- "proposes corrections" --> checks
+  model -- "answers" --> voice["Voices"]
+  checks -- "what is proven" --> voice
 ```
 
 1. Buy a number at Twilio and put it on an Elastic SIP Trunk with the origination address `sip:your-server:5060`. Leave
