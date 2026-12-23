@@ -31,6 +31,7 @@ from .heard import Word
 from .interview import Interview
 from .interview_review import NOT_WEIGHED, German, Told, aloud_german, aloud_told, check_german, check_told
 from .judge import Judge
+from .listening import Listening
 from .names import PART
 from .review import Review, aloud, check
 from .scenarios import SCENARIOS, Scenario
@@ -98,15 +99,16 @@ class Part(Agent):
     async def stt_node(
         self, audio: AsyncIterable[rtc.AudioFrame], model_settings: ModelSettings
     ) -> AsyncIterator[stt.SpeechEvent]:
-        last: list[stt.SpeechData] = []
-        async for event in Agent.default.stt_node(self, audio, model_settings):
+        listening, last_word = Listening(), None
+        async for event in Agent.default.stt_node(self, listening.through(audio), model_settings):
             if event.alternatives and event.alternatives[0].text:
                 self._last_words = time.monotonic()
             if event.type is stt.SpeechEventType.FINAL_TRANSCRIPT and event.alternatives:
-                last = [_until_the_last_word(event.alternatives[0])]
-                self._call.hear(map(_heard, event.alternatives[0].words or ()))
-            elif event.type is stt.SpeechEventType.END_OF_SPEECH and not event.alternatives:
-                event = replace(event, alternatives=last)  # LiveKit 1.9 does this itself
+                words = event.alternatives[0].words or ()
+                last_word = listening.end_of(words)
+                self._call.hear(map(_heard, words))
+            elif event.type is stt.SpeechEventType.END_OF_SPEECH:
+                event = replace(event, speech_end_time=last_word)
             yield event
 
     async def tts_node(
@@ -458,10 +460,8 @@ def _coach_voices() -> dict[Lang, Voice]:
     return {"en": engines.voice(engines.COACH_ENGLISH), "de": engines.voice(engines.COACH_GERMAN)}
 
 
-def _until_the_last_word(speech: stt.SpeechData) -> stt.SpeechData:
-    """The recogniser reports how far it has listened. How long somebody has been silent counts from the last word."""
-    end = _heard(speech.words[-1]).end if speech.words else 0.0
-    return replace(speech, end_time=end) if end else speech
+async def _at_once(text: str) -> AsyncIterator[str]:
+    yield text
 
 
 def _heard(word: Any) -> Word:

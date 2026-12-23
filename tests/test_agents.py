@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -415,22 +416,30 @@ def test_in_the_call_only_german_is_expected_and_the_coach_expects_both():
 
 
 def test_the_silence_after_an_answer_counts_from_the_last_word(monkeypatch):
-    """The recogniser reports the end of a turn late, and until where it has listened."""
-    words = [TimedString("Ich", start_time=3.0, end_time=3.2, confidence=0.9), TimedString("komme.", start_time=3.2, end_time=3.8)]
-    final = stt.SpeechData(language="de", text="Ich komme.", start_time=2.5, end_time=5.0, words=words)
+    """The recogniser reports the end of a turn late, and until where it has listened. The coach has talked for 40 s."""
+    words = [
+        TimedString("Ich", start_time=43.0, end_time=43.2, confidence=0.9, start_time_offset=40.0),
+        TimedString("komme.", start_time=43.2, end_time=43.8, start_time_offset=40.0),
+    ]
+    final = stt.SpeechData(language="de", text="Ich komme.", start_time=42.5, end_time=45.0, words=words)
 
-    async def recogniser(_agent, _audio, _settings):
+    async def recogniser(_agent, audio, _settings):
+        async for _ in audio:
+            break
         yield stt.SpeechEvent(type=stt.SpeechEventType.FINAL_TRANSCRIPT, alternatives=[final])
         yield stt.SpeechEvent(type=stt.SpeechEventType.END_OF_SPEECH)
 
+    async def line():
+        yield rtc.AudioFrame(bytes(960), 24000, 1, 480)
+
     async def listen(call):
-        return [event async for event in agents.Part.stt_node(agents.Coach(call, None, line_open()), None, None)]
+        return [event async for event in agents.Part.stt_node(agents.Coach(call, None, line_open()), line(), None)]
 
     monkeypatch.setattr(agents.Agent.default, "stt_node", recogniser)
     call = Call()
-    first, end = asyncio.run(listen(call))
+    _, end = asyncio.run(listen(call))
     call.caller_said("Ich komme.")
-    assert (first.alternatives[0].end_time, end.alternatives[0].end_time) == (5.0, 3.8)
+    assert end.speech_end_time == pytest.approx(time.time() + 3.8, abs=0.5)
     assert round(call.turns[-1].seconds, 1) == 0.8
     assert [word.sure for word in call.turns[-1].words] == [0.9, 1.0]
 

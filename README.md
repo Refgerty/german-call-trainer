@@ -117,8 +117,12 @@ Some things only showed on the line:
 - After a short first answer the model used a tool that nobody had asked for in 1 of 8 interviews. One of them ended
   the interview after "Ich bin Pavel, Softwareentwickler." Now the interviewer gets a tool only if the caller's words can
   mean it: 0 of 64 moments (`bench/tools.py`). In the phone calls it never happened, 176 moments.
-- The interviewer waited, but counted from the moment the recogniser was sure and not from the last word. So the same
-  setting gave a different patience every time.
+- The interviewer's patience counted from the moment the recogniser was sure, and not from the last word. The longer the
+  answer, the later that is. The first repair only worked for the coach: LiveKit 1.8 adds the times of the words to a
+  wrong start for everybody who picks up later (`listening.py`). After the same two answers of 35 seconds the caller
+  waited 3.6 and 4.0 seconds before, and 2.7 and 3.0 now.
+- Once the recogniser wrote down an "Okay." that nobody had said, six seconds after a long answer. So the wait began
+  again, and the next question came after 8.7 seconds. Four repeats with the same sound did not bring it back.
 - An answer of 10 seconds was measured as 30. The length now comes from the times of the words.
 - "Lass dir ruhig Zeit" came while the caller was talking: after a pause in a long answer nobody had noticed that it went
   on. Now silence means that the recogniser has not heard a word for that long.
@@ -126,15 +130,15 @@ Some things only showed on the line:
 - "Dort war ich allein" arrived as "Bevor ich allein", and the review missed the verb. The second recogniser had heard
   it. Where it heard more words than the first, the word after them now counts as unsure too.
 
-How patient the interviewer is (`bench/pauses.py`, 16 answers with a silence of 1.0 to 2.5 seconds in them):
+How patient the interviewer is (`bench/pauses.py`, 16 answers with one silence in each):
 
-| waits after the last word | spoke into a silence | the caller waits for the next question |
-|---|---|---|
-| 1.5 s | 4 of 13 | 2.5 s median |
-| 2.0 s | 1 of 16 | 3.1 s median |
+| waits after the last word | spoke into a silence of 1 to 2 s | of 2.5 s | the caller waits for the next question |
+|---|---|---|---|
+| 2.5 s | 0 of 12 | 3 of 4 | 2.7 s median |
+| 2.8 s | 0 of 12 | 3 of 4 | 3.0 s median |
 
-With 1.5 one of the four calls ended early, that was the first point above. It is set to 2.0. Three seconds feel long,
-but in a real interview that is somebody taking notes.
+It is set to 2.5. That feels long, but in a real interview it is somebody taking notes. Whoever is interrupted can just
+go on talking, then the interviewer stops.
 
 **What the machine hears** (`bench/ears.py`). Two recognisers by Deepgram listen: Flux runs the conversation, Nova-3 only
 confirms. The same synthetic voices with a good microphone, and as they sound on a phone in a quiet room (`--phone 25`:
@@ -228,6 +232,7 @@ real then, the answers are not.
 | `agents.py` | coach, other side, review: who speaks when and which tool leads where |
 | `review.py`, `heard.py`, `judge.py` | the review and the checks it has to pass |
 | `second_ear.py` | the second recogniser, whose only job is to confirm what the first one heard |
+| `listening.py` | when the last word was over, so that the silence after it is counted from there |
 | `speech.py`, `voices.py`, `sounds.py`, `tempo.py` | two languages in one answer, no silence before the first word, slower speech |
 | `minds.py`, `engines.py`, `server.py`, `web.py`, `page/` | which model, speech services, the agent process, the page with the button |
 | `bench/` | the measurements above, and a free stand-in for the model |

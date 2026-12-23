@@ -43,10 +43,10 @@ KEYTERMS = (
 QUICK = 0.6
 PATIENT = 0.8
 _START_THINKING = 0.3
-# In an interview people stop between two sentences to think. The recogniser takes that for the end, so the
-# interviewer waits a little longer still before the turn counts as over.
+# In an interview people stop between two sentences to think, and the recogniser takes that for the end. So the turn is
+# over two and a half seconds after the last word. In bench/pauses.py nobody who thought for two seconds was interrupted.
 LET_THEM_THINK = {
-    "endpointing": {"mode": "fixed", "min_delay": 2.0, "max_delay": 2.0},
+    "endpointing": {"mode": "fixed", "min_delay": 2.5, "max_delay": 2.5},
     # the reply is ready when that time is over, after a long answer with many pauses too
     "preemptive_generation": {"enabled": True, "preemptive_tts": True, "max_speech_duration": 120.0, "max_retries": 10},
 }
