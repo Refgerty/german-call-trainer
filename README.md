@@ -214,7 +214,7 @@ cents a minute, half a cent of it for the second recogniser.
   your English.
 - Accents of real learners are not tested. Synthetic voices speak too clearly.
 - The learners in all measurements were played by a model or written by hand. Real ones will find other gaps.
-- The page has no limit on calls per visitor. Do not put it on the open internet like this.
+- It is made for your own machine. Before you open the line to others, read the end of the next section.
 
 ## Run it
 
@@ -230,6 +230,10 @@ python -m anruf_trainer.web               # the page, http://localhost:8120
 
 What the caller says goes to the model as text. DeepSeek keeps its data in China and may use it for training, so the
 page names the service it runs with. Think about that before you let other people call.
+
+The page listens on localhost only. An open line needs a proxy with HTTPS in front of it, and an end to what strangers can
+spend: `CALLS_PER_VISITOR=3 CALLS_PER_DAY=40` for the page, `CALL_MINUTES=15` for the agent. Visitors are counted by a
+keyed hash of their address, and the key is thrown away every day.
 
 Without a model: `python bench/fake_model.py` gives fixed answers, and `MIND=claude` with
 `ANTHROPIC_BASE_URL=http://127.0.0.1:8123` points the agent to it. Voices, turn taking and the way through a call are
@@ -247,6 +251,7 @@ real then, the answers are not.
 | `listening.py` | when the last word was over, so that the silence after it is counted from there |
 | `speech.py`, `voices.py`, `sounds.py`, `tempo.py` | two languages in one answer, no silence before the first word, slower speech |
 | `minds.py`, `engines.py`, `server.py`, `web.py`, `page/` | which model, speech services, the agent process, the page with the button |
+| `door.py` | limits for a line that is open to others |
 | `bench/` | the measurements above, and a free stand-in for the model |
 | `demo/` | the page "Listen to a call" and a short clip, both made from a recording by `bench/record.py` |
 

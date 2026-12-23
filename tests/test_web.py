@@ -18,7 +18,8 @@ def line(monkeypatch):
     monkeypatch.setenv("LIVEKIT_API_KEY", KEY)
     monkeypatch.setenv("LIVEKIT_API_SECRET", SECRET)
     monkeypatch.setenv("PUBLIC_LIVEKIT_URL", "wss://line.example")
-    monkeypatch.delenv("TEST_MODE", raising=False)
+    for name in ("TEST_MODE", "CALLS_PER_VISITOR", "CALLS_PER_DAY"):
+        monkeypatch.delenv(name, raising=False)
 
 
 def asked(method, path):
@@ -72,6 +73,35 @@ def test_the_page_says_who_gets_to_read_the_words(monkeypatch, mind, shown):
 
 def test_a_ticket_cannot_be_fetched_by_a_link():
     assert asked("GET", "/call")[0].status == 405
+
+
+def calls_from(*addresses):
+    """One call after the other, each from the address that our own proxy has seen."""
+
+    async def ask():
+        async with aiohttp_test.TestClient(aiohttp_test.TestServer(web.app())) as client:
+            answers = [await client.post("/call", headers={"X-Forwarded-For": address}) for address in addresses]
+            return [(answer.status, (await answer.json()).get("limit")) for answer in answers]
+
+    return asyncio.run(ask())
+
+
+def test_an_open_line_has_limits(monkeypatch):
+    monkeypatch.setenv("CALLS_PER_VISITOR", "1")
+    monkeypatch.setenv("CALLS_PER_DAY", "2")
+    one, two, three = "203.0.113.7", "198.51.100.20", "192.0.2.55"
+    made_up = f"10.0.0.1, {one}"
+    assert calls_from(one, made_up, two, three) == [(200, None), (429, "visitor"), (200, None), (429, "day")]
+
+
+def test_your_own_line_has_none():
+    assert calls_from(*["127.0.0.1"] * 12) == [(200, None)] * 12
+
+
+def test_a_mistake_in_a_limit_keeps_the_page_closed(monkeypatch):
+    monkeypatch.setenv("CALLS_PER_VISITOR", "3")
+    with pytest.raises(ValueError, match="only work together"):
+        web.app()
 
 
 def test_nothing_outside_the_page_folder_is_served():

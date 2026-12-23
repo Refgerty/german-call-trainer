@@ -473,6 +473,17 @@ class InterviewDebrief(Debrief):
         return self._call.weak_questions.get(self._scenario.id)
 
 
+async def end_after(session: AgentSession, seconds: float) -> None:
+    """Every part has its own limit, but a caller could go from one to the next all day."""
+    await asyncio.sleep(seconds)
+    log.info("call ended after %d seconds", seconds)
+    try:
+        await session.interrupt(force=True)
+        await session.say(prompts.TIME_IS_UP, allow_interruptions=False)
+    finally:
+        session.shutdown()
+
+
 def practice(call: Call, judge: Judge, name: CallName) -> OtherSide:
     """The person who picks up."""
     if name == "interview":

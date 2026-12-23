@@ -12,6 +12,9 @@ x-base: &base
     PYTHONUNBUFFERED: "1"
     INTERVIEW_FILE: ${INTERVIEW_FILE:-}  # an interview of your own, see src/anruf_trainer/interview.py
     INTERVIEW_FILE_EN: ${INTERVIEW_FILE_EN:-}
+    CALLS_PER_VISITOR: ${CALLS_PER_VISITOR:-}  # limits for an open line, see src/anruf_trainer/door.py
+    CALLS_PER_DAY: ${CALLS_PER_DAY:-}
+    CALL_MINUTES: ${CALL_MINUTES:-}
   volumes:
     - /opt/voice/trainer/app:/app:ro
     - /opt/voice/trainer/vendor:/vendor:ro

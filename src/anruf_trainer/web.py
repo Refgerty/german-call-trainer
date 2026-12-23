@@ -1,6 +1,6 @@
 """The page with the call button, and the ticket into a call: `python -m anruf_trainer.web`.
 
-Listens on localhost only. Before this faces the internet it needs a limit on calls per visitor.
+Listens on localhost only. Before this faces the internet it needs a proxy with HTTPS and the limits from door.py.
 """
 
 from __future__ import annotations
@@ -15,11 +15,13 @@ from aiohttp import web
 from livekit import api
 
 from . import minds
+from .door import Door, limits_from, visitor_address
 from .names import AGENT_NAME, CALLER
 
 log = logging.getLogger("anruf_trainer.web")
 
 PAGE = Path(__file__).resolve().parents[2] / "page"
+_DOOR = web.AppKey("door", Door)
 _TICKET_MINUTES = 20
 _POLICY = (
     "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; "
@@ -37,7 +39,12 @@ def ticket(room: str) -> str:
     return token.with_identity(CALLER).with_ttl(valid).with_grants(grants).with_room_config(config).to_jwt()
 
 
-async def new_call(_request: web.Request) -> web.Response:
+async def new_call(request: web.Request) -> web.Response:
+    forwarded_for = ",".join(request.headers.getall("X-Forwarded-For", []))
+    limit = request.app[_DOOR].refuses(visitor_address(forwarded_for, request.remote))
+    if limit:
+        log.info("no ticket, the limit for one %s is reached", limit)
+        return web.json_response({"limit": limit}, status=429, headers={"Cache-Control": "no-store"})
     room = f"trainer-{secrets.token_hex(8)}"
     answer = {"url": _public_url(), "ticket": ticket(room), "test": bool(os.environ.get("TEST_MODE"))}
     return web.json_response(answer, headers={"Cache-Control": "no-store"})
@@ -56,6 +63,7 @@ async def health(_request: web.Request) -> web.Response:
 
 def app() -> web.Application:
     application = web.Application()
+    application[_DOOR] = Door(limits_from(os.environ))
     application.add_routes([web.get("/", index), web.get("/health", health), web.post("/call", new_call)])
     application.router.add_static("/static", PAGE)
     return application

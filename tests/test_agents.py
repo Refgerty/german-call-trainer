@@ -243,6 +243,22 @@ def test_a_service_that_fails_ends_the_line_with_an_excuse():
     assert result.said[-1] == prompts.OUT_OF_ORDER
 
 
+@pytest.mark.parametrize(
+    "part", [lambda call: agents.Coach(call, Judge(), line_open()), lambda call: agents.OtherSide(call, Judge(), DOCTOR)]
+)
+def test_a_call_has_an_end_whoever_is_speaking(part):
+    async def call_with_an_end():
+        session, said, closed = AgentSession(llm=Script()), [], asyncio.Event()
+        session.on("conversation_item_added", lambda event: said.append(event.item.text_content))
+        session.on("close", lambda _event: closed.set())
+        await session.start(part(Call()))
+        await agents.end_after(session, 0.05)
+        await asyncio.wait_for(closed.wait(), 2)
+        return said
+
+    assert asyncio.run(call_with_an_end())[-1] == prompts.TIME_IS_UP
+
+
 def test_without_a_review_the_line_says_so_and_goes_on():
     model = Script({"start_practice": {"call": "flat"}}, {"end_practice": {}})
     result = after("A flat.", "Tschüss.", model=model, judge=Judge(None))

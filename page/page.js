@@ -11,6 +11,8 @@ const NAMES = {
 const PROBLEMS = {
   NotAllowedError: 'The browser did not allow the microphone. Allow it next to the address and call again.',
   NotFoundError: 'No microphone found. Connect one and call again.',
+  visitor: 'You have had your calls for today. Come back tomorrow.',
+  day: 'The line has had all its calls for today. Come back tomorrow.',
 };
 
 const booth = document.querySelector('.booth');
@@ -112,6 +114,7 @@ export async function call(microphone) {
       echoCancellation: true, noiseSuppression: true, autoGainControl: true,
     });
     const response = await fetch('/call', { method: 'POST' });
+    if (response.status === 429) throw Object.assign(new Error('a limit is reached'), { name: (await response.json()).limit });
     if (!response.ok) throw new Error(`no ticket: ${response.status}`);
     const { url, ticket, test } = await response.json();
     room = new Room();
@@ -149,6 +152,7 @@ export async function call(microphone) {
     const failed = room;
     room = null;
     await failed?.disconnect();
+    track?.stop(); // or the browser goes on showing that somebody listens
     show('idle', 'That did not work', PROBLEMS[problem.name] ?? 'The line is not reachable. Is the trainer running?');
   }
 }

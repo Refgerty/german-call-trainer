@@ -11,7 +11,8 @@ from livekit.agents.voice import ConversationItemAddedEvent, room_io
 from livekit.plugins import silero
 
 from . import __version__, engines, minds
-from .agents import SILENT_AFTER_SECONDS, Coach
+from .agents import SILENT_AFTER_SECONDS, Coach, end_after
+from .door import longest_call
 from .judge import judge_of
 from .names import AGENT_NAME
 from .state import Call
@@ -19,6 +20,7 @@ from .state import Call
 log = logging.getLogger("anruf_trainer")
 
 _CALLS_AT_ONCE = 4
+_LONGEST_CALL = longest_call(os.environ)
 _READY_PROCESSES = 3  # as many callers may ring in the same second; the next one finds the line busy
 _MEASURED = ("stopped_speaking_at", "started_speaking_at", "llm_node_ttft", "tts_node_ttfb", "e2e_latency")
 
@@ -82,6 +84,9 @@ async def answer(ctx: JobContext) -> None:
     await session.start(
         agent=Coach(call, judge, ready), room=ctx.room, room_options=room_io.RoomOptions(delete_room_on_close=True)
     )
+    if _LONGEST_CALL:
+        limit = asyncio.create_task(end_after(session, _LONGEST_CALL))
+        session.on("close", lambda _event: limit.cancel())
 
 
 if __name__ == "__main__":
