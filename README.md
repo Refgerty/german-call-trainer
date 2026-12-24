@@ -253,8 +253,9 @@ What came out of it:
   the clean sound it dropped the zero at the beginning, or made one long number out of the groups.
 - **A key term can cost somebody their name.** With the doctors and the medicines as key terms Nova-3 got every medicine
   right, the total got better, and the gate released it. But below the verdict it lists what was understood before and is
-  not any more: Frau Jansen, with three of the four voices. One of the doctors is called Jensen. With the medicines alone she
-  keeps her name. Flux takes hardly any notice of key terms: 16 of 32 medicines lost instead of 17.
+  not any more. Against Nova-3 without key terms that is three recordings, and in all of them it is Frau Jansen. One of the
+  doctors is called Jensen. With the medicines alone she keeps her name. Flux takes hardly any notice of key terms: 16 of
+  32 medicines lost instead of 17.
 
 **How often is the gate wrong?** `bench/gate_itself.py` asks it about invented versions whose truth is known, 400 of each. A
 version that loses five more in a hundred was never released, and held in 83 %. One that is as good as the old one was

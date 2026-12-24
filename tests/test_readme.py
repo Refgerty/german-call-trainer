@@ -55,7 +55,7 @@ def wrong_words(version):
 
 def test_the_sentences_below_the_table_say_the_same():
     text, all_lost = " ".join(README.split()), sum(gate.lost(case, what) for case, what in heard("today").items())
-    jansen = sum(name == "name 12" for (_, name, _), _ in gate.newly_lost(heard("nova"), heard("nova_with_doctors_and_medicines")))
+    by_key_terms = [name for (_, name, _), _ in gate.newly_lost(heard("nova"), heard("nova_with_doctors_and_medicines"))]
     for words in (
         f"{wrong_words('today'):.0f} % of the words were wrong, and {100 * all_lost / 264:.0f} % of the calls lost the thing",
         f"in {early('answers_sooner')} of 264 recordings the caller was still speaking. Before it was {early('today')}.",
@@ -65,7 +65,8 @@ def test_the_sentences_below_the_table_say_the_same():
         f"With a good microphone it was {lost('english_too', 'yes or no', 'microphone')},",
         f"Nova-3 lost {lost('nova', 'phone number', 'microphone')} of 40 phone numbers, over the phone {lost('nova', 'phone number')}.",
         f"{lost('doctors_and_medicines_as_key_terms', 'medicine')} of 32 medicines lost instead of {lost('today', 'medicine')}.",
-        f"Frau Jansen, with {['no', 'one', 'two', 'three', 'all'][jansen]} of the four voices.",
+        f"without key terms that is {['no', 'one', 'two', 'three', 'four'][len(by_key_terms)]} recordings, and in all of them it is Frau Jansen.",
     ):
         assert words in text
+    assert set(by_key_terms) == {"name 12"}
     assert lost("nova_with_doctors_and_medicines", "medicine") == lost("nova_with_medicines", "medicine") == 0
