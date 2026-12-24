@@ -3,8 +3,8 @@
     python bench/second_time.py                          # reads bench/runs/second_time.json, needs no key
     python bench/second_time.py --record --line phone    # says everything once more, a few minutes
 
-Everybody says it again, and a name in three more ways: letter by letter, and with a word for each letter, either from
-the German spelling alphabet or the first one that comes to mind.
+Everybody says it again, and a name in four more ways: letter by letter, and with a word for each letter. The word comes from
+the spelling alphabet that everybody knows, from the one with cities that replaced it in 2022 (DIN 5009), or from the caller.
 """
 
 from __future__ import annotations
@@ -27,7 +27,9 @@ from bench.doubt import FIRST, SECOND, written
 from bench.patients import ANSWER, ARRIVED, NAME, SENTENCES, SLOWLY, Said, outcome
 
 RUN = Path(__file__).with_name("runs") / "second_time.json"
-AGAIN, LETTERS, WORDS, OWN_WORDS = "says it again", "letter by letter", "with the spelling alphabet", "with words of their own"
+AGAIN, LETTERS, WORDS, CITIES, OWN_WORDS = (
+    "says it again", "letter by letter", "with the spelling alphabet", "with the alphabet of cities", "with words of their own"
+)  # fmt: skip
 LINES = ("phone", "street")
 _LETTERS = dict(zip("abcdefghijklmnopqrstuvwxyzäöü", (
     "A Be Ze De E Eff Ge Ha I Jott Ka Ell Emm Enn O Pe Ku Err Ess Te U Vau We Ix Ypsilon Zett Ä Ö Ü".split()
@@ -36,6 +38,11 @@ _ALPHABET = dict(zip("abcdefghijklmnopqrstuvwxyzäöü", (
     "Anton Berta Cäsar Dora Emil Friedrich Gustav Heinrich Ida Julius Kaufmann Ludwig Martha Nordpol Otto Paula Quelle Richard "
     "Samuel Theodor Ulrich Viktor Wilhelm Xanthippe Ypsilon Zacharias Ärger Ökonom Übermut".split()
 ), strict=True))  # fmt: skip
+_CITIES = dict(zip("abcdefghijklmnopqrstuvwxyz", (
+    "Aachen Berlin Chemnitz Düsseldorf Essen Frankfurt Goslar Hamburg Ingelheim Jena Köln Leipzig München Nürnberg Offenbach "
+    "Potsdam Quickborn Rostock Salzwedel Tübingen Unna Völklingen Wuppertal Xanten Ypsilon Zwickau".split()
+), strict=True))  # fmt: skip
+_DOTTED = {"ä": "Umlaut Aachen", "ö": "Umlaut Offenbach", "ü": "Umlaut Unna"}
 _FIRST_IDEA = dict(zip("abcdefghijklmnopqrstuvwxyzäöü", (
     "Anna Bernd Claudia Daniel Eva Felix Georg Hans Ina Jana Karl Lisa Maria Nina Olaf Peter Quark Robert Susanne Tom Uwe "
     "Vera Walter Xaver Yvonne Zebra Äpfel Öl Übung".split()
@@ -51,6 +58,7 @@ def ways(said: Said) -> dict[str, str]:
         texts[LETTERS] = ", ".join(_LETTERS[letter] for letter in letters) + "."
         for way, words in ((WORDS, _ALPHABET), (OWN_WORDS, _FIRST_IDEA)):
             texts[way] = ", ".join(f"{letter.upper()} wie {words[letter]}" for letter in letters) + "."
+        texts[CITIES] = ", ".join(_DOTTED.get(letter) or f"{letter.upper()} wie {_CITIES[letter]}" for letter in letters) + "."
     return texts
 
 
@@ -144,7 +152,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--record", action="store_true")
     parser.add_argument("--line", choices=LINES, default="phone")
-    parser.add_argument("--way", nargs="+", default=[AGAIN, LETTERS, WORDS, OWN_WORDS])
+    parser.add_argument("--way", nargs="+", default=[AGAIN, LETTERS, WORDS, CITIES, OWN_WORDS])
     parser.add_argument("--out", type=Path, default=Path("/out/runs/second_time.json"))
     args = parser.parse_args()
     asyncio.run(record(args.line, args.way, args.out)) if args.record else print(shown())

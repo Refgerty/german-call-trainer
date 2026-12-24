@@ -84,6 +84,7 @@ def test_the_table_of_asking_back_is_what_the_files_say(shown, line):
     ('spells it: "Jott, A, Enn, Ess, E, Enn"', second_time.LETTERS),
     ('takes the spelling alphabet: "J wie Julius, A wie Anton ..."', second_time.WORDS),
     ('takes their own words: "J wie Jana, A wie Anna ..."', second_time.OWN_WORDS),
+    ('takes the new alphabet with cities: "J wie Jena, A wie Aachen ..."', second_time.CITIES),
 ])
 def test_the_table_of_names_said_again_is_what_the_file_says(shown, way):
     quiet, street = (second_time.names_that_arrive(line)[way] for line in second_time.LINES)

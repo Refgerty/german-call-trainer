@@ -46,3 +46,15 @@ def test_reads_bare_letters(heard: str, name: str) -> None:
 @pytest.mark.parametrize("heard", ["", "Nein, Jansen.", "Mein Name ist Jansen, so wie der Fußballer.", "Wie bitte?", "Hier ist Herr K."])
 def test_finds_nothing_where_nobody_spells(heard: str) -> None:
     assert spelled(heard) == ""
+
+
+@pytest.mark.parametrize(("heard", "name"), [
+    ("Umlaut Offenbach, Z wie Zwickau, T wie Tübingen, Umlaut Unna, R wie Rostock, K wie Köln.", "öztürk"),
+    ("ö wie umlaut offenbach z wie zwickau", "öz"),
+    ("B wie Berlin, Umlaut A, C wie Chemnitz", "bäc"),
+    ("b wie berlin nord aachen c wie chemnitz k wie köln e wie essen r wie rostock", "bäcker"),  # real transcripts
+    ("e wie berlin ungarn aachen c wie chemnitz k wie köln e wie essen r wie rostock", "bäcker"),
+    ("a wie aachen b wie berlin o wie offenbach", "abo"),
+])
+def test_the_alphabet_of_cities_has_a_word_for_the_dots(heard, name):
+    assert spelled(heard) == name

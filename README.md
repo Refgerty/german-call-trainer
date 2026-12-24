@@ -301,7 +301,7 @@ first one, it gets 0.6 s at most, and the wait ends when the two agree.
 ### How to say a name so that it arrives
 
 Asking back only helps if the second answer is clearer than the first. So the same four voices said twelve names once more,
-in four ways (`bench/second_time.py`):
+in five ways (`bench/second_time.py`):
 
 | the caller | phone in a quiet room | phone in the street |
 |---|---|---|
@@ -309,9 +309,14 @@ in four ways (`bench/second_time.py`):
 | spells it: "Jott, A, Enn, Ess, E, Enn" | 17 of 48 | 12 of 48 |
 | takes the spelling alphabet: "J wie Julius, A wie Anton ..." | 44 of 48 | 40 of 48 |
 | takes their own words: "J wie Jana, A wie Anna ..." | 41 of 48 | 37 of 48 |
+| takes the new alphabet with cities: "J wie Jena, A wie Aachen ..." | 37 of 48 | 31 of 48 |
 
 Bare letters are the worst way of all: over a phone B, D, E, G and W sound alike. With a word for each letter most names
 arrive, if you believe the word and not the letter. "a wie Richard" is an R (`spelled.py`).
+
+The cities have been the German standard since 2022 (DIN 5009). They did a little worse here, and with 48 names a part of
+that can be chance. One weak spot is real: an Ä is "Umlaut Aachen" there, and it was written down as "nord aachen", "laut
+aachen" and "ungarn aachen". But an A is "A wie Aachen", so Aachen without a "wie" in front of it can only be an Ä.
 
 Both rounds together: of 48 names 21 were right at once and 41 after asking back. In the street it was 15 and then 36. In
 the whole calls above, 23 names were spelled with the alphabet, and 20 of them arrived.
