@@ -279,7 +279,8 @@ keeps free for films.
 
 28 % lost is too much for a calendar. But Nova-3 listens during the call anyway, and two recognisers seldom mishear a name
 in the same way. Where they wrote down another name, another day or another number, the other side now says that it didn't
-quite understand, repeats what it got and asks if that is right (`doubt.py`). Once, not in circles.
+quite understand (`doubt.py`). It repeats the day or the number and asks if that is right, and it asks for the spelling of a
+name. Once, not in circles.
 
 The same 264 recordings, on three lines (`bench/doubt.py`):
 
@@ -292,16 +293,39 @@ The same 264 recordings, on three lines (`bench/doubt.py`):
 So the price is a question after three of ten answers over the phone. The 9 that are left can't be found this way, because
 both wrote down the same: "Hier ist Ilmas" for Yılmaz.
 
-In whole calls (`bench/ask_back.py`, four callers at once, a phone in a quiet room, three rounds) 27 of 84 answers arrived
-wrong. The other side asked back 27 times, 3 of them for nothing, and 3 wrong answers went through. The reply comes no later
-than before: 1.31 to 1.42 s median, 1.33 s without it. The second recogniser is seldom more than 0.4 s behind the first
-one, it gets 0.6 s at most, and the wait ends when the two agree.
+In whole calls (`bench/ask_back.py`, four callers at once, a phone in a quiet room, three rounds) 32 of 98 answers arrived
+wrong. The other side asked back 38 times, 7 of them for nothing, and one wrong answer went through. The reply comes hardly
+later than before: 1.36 to 1.50 s median, 1.33 s without it. The second recogniser is seldom more than 0.4 s behind the
+first one, it gets 0.6 s at most, and the wait ends when the two agree.
 
-How the model says it (`bench/asking_back_words.py`): "Entschuldigung, ich habe Sie akustisch nicht ganz verstanden. Frau
-Jensen, richtig? Können Sie mir den Namen bitte buchstabieren?"
+### How to say a name so that it arrives
 
-Not measured: whether the answer arrives the second time. These voices would say the same sentence in the same way again,
-and a real caller spells the name.
+Asking back only helps if the second answer is clearer than the first. So the same four voices said twelve names once more,
+in four ways (`bench/second_time.py`):
+
+| the caller | phone in a quiet room | phone in the street |
+|---|---|---|
+| says the name again: "Nein, Jansen." | 25 of 48 | 18 of 48 |
+| spells it: "Jott, A, Enn, Ess, E, Enn" | 17 of 48 | 12 of 48 |
+| takes the spelling alphabet: "J wie Julius, A wie Anton ..." | 44 of 48 | 40 of 48 |
+| takes their own words: "J wie Jana, A wie Anna ..." | 41 of 48 | 37 of 48 |
+
+Bare letters are the worst way of all: over a phone B, D, E, G and W sound alike. With a word for each letter most names
+arrive, if you believe the word and not the letter. "a wie Richard" is an R (`spelled.py`).
+
+Both rounds together: of 48 names 21 were right at once and 41 after asking back. In the street it was 15 and then 36. In
+the whole calls above, 23 names were spelled with the alphabet, and 20 of them arrived.
+
+What that changed in the calls:
+
+- For a name the model gets the sentence it has to say, word for word: "Entschuldigung, den Namen habe ich nicht verstanden.
+  Können Sie ihn bitte buchstabieren, so wie A wie Anton?" Told in general terms to ask for the spelling, it still offered the
+  name that it had misheard.
+- Then it waits two seconds after each letter, because nobody knows how long a name is. So the reply to a spelled name comes
+  after 3.0 s.
+- The second recogniser hears the whole answer again in one piece. While the letters stream, the first one often gets lost.
+- A "Nein" in front of a phone number was written down as "neun" in 30 of 80 transcripts. The caller seems to have one digit
+  more. After asking back, a nine in front of the zero is a no.
 
 ## What it can't do
 

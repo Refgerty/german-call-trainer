@@ -29,6 +29,8 @@ ROLE_LINES = (
     "Gut, dann trage ich Sie ein. Bringen Sie bitte Ihre Versichertenkarte mit.",
 )
 ONCE_MORE = "Entschuldigung, das habe ich nicht genau verstanden. Können Sie das bitte noch einmal sagen?"
+SPELL_IT = "Entschuldigung, das habe ich nicht genau verstanden. Können Sie den Namen bitte buchstabieren?"
+_LETTERS = re.compile(r"(\w+): (?:\w, )+\w\.")  # how a spelled name reaches the model
 ASKS = {"rezept": "Gern. Wie ist Ihr Name?", "zurückrufen": "Gern. Wie ist Ihre Telefonnummer?", "neu bei ihnen": "Dann brauche ich Ihr Geburtsdatum."}
 HINT = "<en>You could say:</en> Mein Rücken tut seit einer Woche weh. <en>Now you.</en>"
 MISTAKES = (("ein Termin", "einen Termin"), ("ich kann nicht", "kann ich nicht"), ("seit eine Woche", "seit einer Woche"))
@@ -61,6 +63,10 @@ def answer(request: dict[str, Any]) -> list[Block]:
         return [text(HINT)]
     if "not sure that you got" in system or "not sure that you got" in said:
         return [text(ONCE_MORE)]
+    if "did not get the caller's name" in system or "did not get the caller's name" in said:
+        return [text(SPELL_IT)]
+    if letters := _LETTERS.search(last):
+        return [text(f"Danke, {letters.group(1)}.")]
     if system.startswith("You play"):
         return on_the_other_side(request, said)
     if re.search(r"\b(stop|bye|tsch(ü|u)ss?|enough)\b", said):

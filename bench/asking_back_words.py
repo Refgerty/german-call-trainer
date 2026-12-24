@@ -27,11 +27,11 @@ TALKS = {
 }
 
 
-async def answer(client: anthropic.AsyncAnthropic, mind: minds.Mind, talk: tuple[str, ...]) -> str:
+async def answer(client: anthropic.AsyncAnthropic, mind: minds.Mind, kind: str, talk: tuple[str, ...]) -> str:
     """As on the line: LiveKit sends an instruction from the middle of a call as the caller's, in tags, before their words."""
     turns = [{"role": "user", "content": "(The phone rings.)"}]
     turns += [{"role": "assistant" if n % 2 == 0 else "user", "content": text} for n, text in enumerate(talk)]
-    instruction = f"<instructions>\n{prompts.ASK_BACK}\n</instructions>"
+    instruction = f"<instructions>\n{prompts.ASK_TO_SPELL if kind == 'name' else prompts.ASK_BACK}\n</instructions>"
     turns[-1] = {"role": "user", "content": [{"type": "text", "text": text} for text in (instruction, talk[-1])]}
     reply = await client.messages.create(model=mind.live, max_tokens=200, system=prompts.role(DOCTOR), messages=turns, **mind.quick)
     return " ".join(block.text for block in reply.content if block.type == "text")
@@ -40,7 +40,7 @@ async def answer(client: anthropic.AsyncAnthropic, mind: minds.Mind, talk: tuple
 async def main() -> None:
     mind = minds.chosen()
     client = anthropic.AsyncAnthropic(api_key=os.environ[mind.key], base_url=mind.url)
-    replies = await asyncio.gather(*(answer(client, mind, talk) for talk in TALKS.values()))
+    replies = await asyncio.gather(*(answer(client, mind, *talk) for talk in TALKS.items()))
     for (kind, talk), reply in zip(TALKS.items(), replies, strict=True):
         print(f"{kind}: {talk[-1]}\n    -> {reply}")
 

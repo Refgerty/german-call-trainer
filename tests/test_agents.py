@@ -576,22 +576,79 @@ def told(part, question, first, second):
 
 
 @pytest.mark.parametrize(("question", "first", "second", "asks"), [
-    ("Wie ist Ihr Name?", "Hier ist Frau Jansen.", "hier ist frau jensen", True),
-    ("Wie ist Ihr Name?", "Hier ist Frau Jansen.", "ja hier ist frau jansen", False),
-    ("Wie ist Ihre Telefonnummer?", "0302312548.", "null drei null zwei drei eins zwei fünf vier acht sieben", True),
-    ("Und Ihr Geburtsdatum?", "Dritter Mai 1990.", "dritter mai 1990", False),
-    ("Worum geht es denn?", "Ich habe Rückenschmerzen.", "ich habe kopfschmerzen", False),
-    ("Wie ist Ihr Name?", "Hier ist Frau Jansen.", "", False),
+    ("Wie ist Ihr Name?", "Hier ist Frau Jansen.", "hier ist frau jensen", prompts.ASK_TO_SPELL),
+    ("Wie ist Ihr Name?", "Hier ist Frau Jansen.", "ja hier ist frau jansen", None),
+    ("Wie ist Ihre Telefonnummer?", "0302312548.", "null drei null zwei drei eins zwei fünf vier acht sieben", prompts.ASK_BACK),
+    ("Und Ihr Geburtsdatum?", "Dritter Mai 1990.", "dritter mai 1990", None),
+    ("Worum geht es denn?", "Ich habe Rückenschmerzen.", "ich habe kopfschmerzen", None),
+    ("Wie ist Ihr Name?", "Hier ist Frau Jansen.", "", None),
 ])
 def test_the_other_side_asks_back_where_the_recognisers_disagree(question, first, second, asks):
     part = agents.OtherSide(Call(), None, agents.SCENARIOS["doctor"])
-    assert told(part, question, first, second) == ([prompts.ASK_BACK] if asks else [])
+    assert told(part, question, first, second) == ([asks] if asks else [])
 
 
 def test_it_asks_back_once_and_not_in_circles():
     part = agents.OtherSide(Call(), None, agents.SCENARIOS["doctor"])
     asked = [bool(told(part, "Wie ist Ihr Name, bitte?", "Frau Jansen.", "frau jensen")) for _ in range(3)]
     assert asked == [True, False, True]
+
+
+SPELL_IT = "Frau Jensen, richtig? Können Sie mir den Namen bitte buchstabieren?"
+
+
+@pytest.mark.parametrize(("again", "first", "second", "clearer"), [
+    (SPELL_IT, "JTL News, a wie Anton, n wie Nordpol.", "j wie julius a wie anton n wie nordpol", "Jan: J, A, N."),
+    (SPELL_IT, "Nein, Jansen.", "nein jansen", None),
+    ("Ist 030 23 richtig? Wie ist die Telefonnummer?", "neun null drei null zwei drei", "nein null drei null", "Nein. 03023."),
+])
+def test_the_model_gets_the_second_answer_the_way_it_is_clearest(again, first, second, clearer):
+    part = agents.OtherSide(Call(), None, agents.SCENARIOS["doctor"])
+    assert told(part, "Wie ist Ihr Name?", "Frau Jansen.", "frau jensen") == [prompts.ASK_TO_SPELL]
+    assert told(part, again, first, second) == ([clearer] if clearer else [])
+
+
+def test_what_the_caller_spelled_stays_in_the_words_of_the_caller():
+    part = agents.OtherSide(Call(), None, agents.SCENARIOS["doctor"])
+    told(part, "Wie ist Ihr Name?", "Frau Jansen.", "frau jensen")
+    part._on_words(SimpleNamespace(item=llm.ChatMessage(role="assistant", content=[SPELL_IT])))
+    talk, answer = llm.ChatContext.empty(), "J wie Julius, a wie Anton, n wie Nordpol."
+    asyncio.run(part.on_user_turn_completed(talk, llm.ChatMessage(role="user", content=[answer])))
+    assert [message.role for message in talk.messages()] == ["user"]
+
+
+def test_a_spelled_name_is_heard_once_more_in_one_piece(monkeypatch):
+    """While it streams, "w wie wilhelm e wie emil" arrives in pieces, and the first letter is gone."""
+    part, listened = agents.OtherSide(Call(), None, agents.SCENARIOS["doctor"]), []
+
+    async def whole(frames, _ear, _within):
+        listened.extend(frames)
+        return "j wie julius a wie anton n wie nordpol"
+
+    async def line():
+        for frame in ("silence", "the answer"):
+            yield frame
+
+    async def passed_on():
+        return [frame async for frame in part._kept(line())]
+
+    monkeypatch.setattr(agents, "heard_whole", whole)
+    monkeypatch.setattr(agents.engines, "second_ear", lambda _language: None)
+    told(part, "Wie ist Ihr Name?", "Frau Jan.", "frau jahn")
+    part._last_answer.append("what the other side said")
+    part._on_own_state(SimpleNamespace(new_state="speaking"))
+    part._on_words(SimpleNamespace(item=llm.ChatMessage(role="assistant", content=[SPELL_IT])))
+    assert asyncio.run(passed_on()) == ["silence", "the answer"]
+    part._hear_again("a wie anton n wie nordpol")
+    talk = llm.ChatContext.empty()
+    asyncio.run(part.on_user_turn_completed(talk, llm.ChatMessage(role="user", content=["Wie Julius, a wie Anton."])))
+    assert listened == ["silence", "the answer"]
+    assert [message.text_content for message in talk.messages()] == ["Jan: J, A, N."]
+
+
+def test_the_other_side_waits_for_the_next_letter(monkeypatch):
+    part = agents.OtherSide(Call(), None, agents.SCENARIOS["doctor"])
+    assert waits(monkeypatch, part, SPELL_IT, "J wie Julius.", "A wie Anton.") == [2.0, 2.0]
 
 
 @pytest.mark.parametrize(("pieces", "asks"), [

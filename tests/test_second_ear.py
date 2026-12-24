@@ -7,7 +7,7 @@ pytest.importorskip("livekit.agents")
 
 from livekit.agents import stt
 
-from anruf_trainer.second_ear import overheard
+from anruf_trainer.second_ear import heard_whole, overheard
 
 FINAL, OTHER = stt.SpeechEventType.FINAL_TRANSCRIPT, stt.SpeechEventType.START_OF_SPEECH
 
@@ -75,3 +75,34 @@ def test_a_broken_second_ear_does_not_touch_the_call(caplog):
     assert passed == [0, 1, 2, 3, 4, 5]
     assert "ConnectionError" in caplog.text
     assert ear.closed
+
+
+class Once:
+    """Listens to finished audio."""
+
+    def __init__(self, text="j wie julius", error=None, seconds=0.0):
+        self.text, self.error, self.seconds, self.heard = text, error, seconds, None
+
+    async def recognize(self, frames):
+        self.heard = frames
+        await asyncio.sleep(self.seconds)
+        if self.error:
+            raise self.error
+        return stt.SpeechEvent(type=FINAL, alternatives=[SimpleNamespace(text=self.text)] if self.text else [])
+
+
+def test_listens_to_the_whole_answer_once_more():
+    ear = Once()
+    assert asyncio.run(heard_whole((1, 2, 3), ear, within=1.0)) == "j wie julius"
+    assert ear.heard == [1, 2, 3]
+
+
+@pytest.mark.parametrize("ear", [Once(error=ConnectionError("gone")), Once(seconds=1.0), Once(text="")])
+def test_the_call_goes_on_if_that_fails_or_takes_too_long(ear):
+    assert asyncio.run(heard_whole((1,), ear, within=0.05)) == ""
+
+
+def test_does_not_listen_to_nothing():
+    ear = Once()
+    assert asyncio.run(heard_whole((), ear, within=1.0)) == ""
+    assert ear.heard is None

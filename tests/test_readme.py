@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from bench import doubt, gate
+from anruf_trainer import prompts
+from bench import doubt, gate, second_time
 from bench.patients import SENTENCES, errors
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -76,3 +77,23 @@ def test_the_sentences_below_the_table_say_the_same():
 def test_the_table_of_asking_back_is_what_the_files_say(shown, line):
     whole = sum(doubt.tallied(doubt.written(doubt.FIRST, line), doubt.written(doubt.SECOND, line)).values(), doubt.Tally())
     assert f"| {shown} | {whole.wrong} | {whole.unnoticed} | {whole.asked} | {whole.for_nothing} |" in README
+
+
+@pytest.mark.parametrize(("shown", "way"), [
+    ('says the name again: "Nein, Jansen."', second_time.AGAIN),
+    ('spells it: "Jott, A, Enn, Ess, E, Enn"', second_time.LETTERS),
+    ('takes the spelling alphabet: "J wie Julius, A wie Anton ..."', second_time.WORDS),
+    ('takes their own words: "J wie Jana, A wie Anna ..."', second_time.OWN_WORDS),
+])
+def test_the_table_of_names_said_again_is_what_the_file_says(shown, way):
+    quiet, street = (second_time.names_that_arrive(line)[way] for line in second_time.LINES)
+    assert f"| {shown} | {quiet[0]} of {quiet[1]} | {street[0]} of {street[1]} |" in README
+
+
+def test_what_the_readme_says_about_names_in_the_end():
+    text, quiet, street = " ".join(README.split()), *(second_time.names_in_the_end(line) for line in second_time.LINES)
+    assert f"of {quiet[2]} names {quiet[0]} were right at once and {quiet[1]} after asking back" in text
+    assert f"In the street it was {street[0]} and then {street[1]}." in text
+    nines, numbers = second_time.noes_heard_as_nine("phone")
+    assert f'was written down as "neun" in {nines} of {numbers} transcripts' in text
+    assert prompts.SPELL_IT in text

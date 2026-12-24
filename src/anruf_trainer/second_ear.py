@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import AsyncIterable, AsyncIterator, Callable
+from collections.abc import AsyncIterable, AsyncIterator, Callable, Sequence
 
 from livekit import rtc
 from livekit.agents import stt
@@ -32,6 +32,18 @@ async def overheard(
     finally:
         writing.cancel()
         await stream.aclose()
+
+
+async def heard_whole(frames: Sequence[rtc.AudioFrame], ear: stt.STT, within: float) -> str:
+    """The same words once more, in one piece. While they stream, a spelled name often loses its first letter."""
+    if not frames:
+        return ""
+    try:
+        event = await asyncio.wait_for(ear.recognize(list(frames)), within)
+    except Exception as error:  # the call goes on with what there is
+        log.warning("the second recogniser did not listen again: %s", type(error).__name__)
+        return ""
+    return event.alternatives[0].text if event.alternatives else ""
 
 
 async def _written(stream: stt.RecognizeStream, write_down: Callable[[str], None]) -> None:

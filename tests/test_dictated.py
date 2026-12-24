@@ -1,6 +1,6 @@
 import pytest
 
-from anruf_trainer.dictated import BIRTH, PHONE, asked_for, unfinished
+from anruf_trainer.dictated import BIRTH, PHONE, SPELLED, asked_for, unfinished
 
 
 @pytest.mark.parametrize(
@@ -12,6 +12,8 @@ from anruf_trainer.dictated import BIRTH, PHONE, asked_for, unfinished
         ("Wann sind Sie geboren?", BIRTH),
         ("Danke für die Nummer. Und wann sind Sie geboren?", BIRTH),
         ("Geburtsdatum habe ich. Geben Sie mir noch Ihre Handynummer?", PHONE),
+        ("Frau Jensen, richtig? Können Sie mir den Namen bitte buchstabieren?", SPELLED),
+        ("Buchstabieren Sie bitte. Und wann sind Sie geboren?", BIRTH),
         ("Wie ist die Hausnummer?", None),  # one or two digits, nobody reads them out in groups
         ("Haben Sie Ihre Kundennummer?", None),  # nobody knows how long it is
         ("Worum geht es denn?", None),
@@ -34,6 +36,8 @@ def test_the_last_question_says_what_the_caller_reads_out(words, what):
         (BIRTH, "dritter Mai", True),
         (BIRTH, "dritter Mai neunzehnhundertneunzig", False),
         (BIRTH, "Bitte vermeide.", True),  # was "dritter Mai"
+        (SPELLED, "J wie Julius, a wie Anton", True),  # nobody knows how long a name is
+        (SPELLED, "", False),
         ("name", "Kowalski", False),
         (None, "um neun", False),
     ],

@@ -1,7 +1,7 @@
 import pytest
 
 from anruf_trainer.dictated import BIRTH, PHONE
-from anruf_trainer.doubt import NAME, TIME, asked_about, doubtful
+from anruf_trainer.doubt import NAME, TIME, asked_about, doubtful, second_time
 from bench.doubt import FIRST, SECOND, Tally, tallied, written
 
 
@@ -55,6 +55,29 @@ def test_asks_back_where_they_disagree(asked: str, first: str, second: str) -> N
 )
 def test_does_not_ask_where_it_makes_no_difference(asked: str | None, first: str, second: str) -> None:
     assert not doubtful(asked, first, second)
+
+
+@pytest.mark.parametrize(
+    ("asked", "first", "second", "clearer"),
+    [
+        (
+            NAME,
+            "JTL News, a wie Anton, n wie Nordpol, s wie Samuel, e wie Emil, n wie Nordpol.",
+            "j wie julius a wie anton n wie nordpol s wie samuel e wie emil n wie nordpol",
+            "Jansen: J, A, N, S, E, N.",
+        ),
+        (NAME, "D wie Dora, e wie Emil, m wie Martha, i wie Ida, r wie Richard.", "", "Demir: D, E, M, I, R."),
+        (NAME, "Nein, Jansen.", "nein jansen", ""),
+        (PHONE, "neun null drei null zwei drei eins zwei fünf vier acht sieben", "", "Nein. 03023125487."),
+        (PHONE, "Nine null drei null zwei drei eins zwei fünf vier acht sieben.", "", "Nein. 03023125487."),
+        (PHONE, "Nein, null drei null zwei drei eins zwei fünf vier acht sieben.", "", ""),
+        (PHONE, "neun neun neun acht sieben zwei sechs", "", ""),  # a number without an area code may begin with a nine
+        (BIRTH, "Nein, am dritten Mai 1990.", "nein am dritten mai 1990", ""),
+        (None, "K wie Kaufmann, o wie Otto.", "k wie kaufmann o wie otto", ""),
+    ],
+)
+def test_the_second_time_some_things_can_be_read_more_clearly(asked, first: str, second: str, clearer: str) -> None:
+    assert second_time(asked, first, second) == clearer
 
 
 def test_adds_up() -> None:

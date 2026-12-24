@@ -7,6 +7,7 @@ import contextlib
 import logging
 import re
 import time
+from collections import deque
 from collections.abc import AsyncIterable, AsyncIterator, Mapping, Sequence
 from dataclasses import replace
 from typing import Any, Literal
@@ -42,7 +43,7 @@ from .names import PART
 from .phone import NoCall
 from .review import Review, aloud, check
 from .scenarios import SCENARIOS, Scenario
-from .second_ear import overheard
+from .second_ear import heard_whole, overheard
 from .speech import Lang
 from .state import Call
 from .tempo import Slower
@@ -57,6 +58,8 @@ _INTERVIEW_SECONDS = 780
 _FRAME_SECONDS = 0.02
 _LINE_READY_SECONDS = 3.0
 _SECOND_EAR_IS_LATE_SECONDS = 0.6  # it was up to 0.4 s behind the first one (bench/ask_back.py)
+_LISTENS_AGAIN_SECONDS = 1.5  # at most, for a whole answer in one piece
+_KEPT_FRAMES = 3000  # of the last answer, half a minute or more
 _REVIEW_IS_LATE_SECONDS = (7.0, 12.0)  # after each of these the coach says that it is still reading
 # What a caller says who wants the tool. An interviewer gets a tool only then: after a short first answer the model
 # used one that nobody had asked for in 1 of 8 interviews, and "end_practice" ends the call (bench/tools.py).
@@ -223,6 +226,7 @@ class OtherSide(Part):
         self._about: str | None = None  # what the caller is telling now, if it is something to write down
         self._second_ear = ""
         self._more_from_it = asyncio.Event()
+        self._last_answer: deque[rtc.AudioFrame] = deque(maxlen=_KEPT_FRAMES)
         self._asked_back = False
 
     def _role(self, _call: Call, scenario: Any) -> str:
@@ -261,13 +265,18 @@ class OtherSide(Part):
         self, audio: AsyncIterable[rtc.AudioFrame], model_settings: ModelSettings
     ) -> AsyncIterator[stt.SpeechEvent]:
         """Two recognisers listen here: the conversation goes by the first, the review needs both."""
-        twice = overheard(audio, engines.second_ear(self.base), self._hear_again)
+        twice = overheard(self._kept(audio), engines.second_ear(self.base), self._hear_again)
         async for event in super().stt_node(twice, model_settings):
             if event.type is stt.SpeechEventType.FINAL_TRANSCRIPT and event.alternatives:
                 self._answer += f" {event.alternatives[0].text}"
             elif event.type is stt.SpeechEventType.END_OF_SPEECH and self.turns is NOT_GIVEN:
                 self._wait(dictated.FOR_THE_NEXT_GROUP if dictated.unfinished(self._asked, self._answer) else 0.0)
             yield event
+
+    async def _kept(self, audio: AsyncIterable[rtc.AudioFrame]) -> AsyncIterator[rtc.AudioFrame]:
+        async for frame in audio:
+            self._last_answer.append(frame)
+            yield frame
 
     def _hear_again(self, text: str) -> None:
         self._second_ear += f" {text}"
@@ -277,14 +286,18 @@ class OtherSide(Part):
     def _on_own_state(self, event: AgentStateChangedEvent) -> None:
         if event.new_state == "speaking":
             self._second_ear = ""  # whatever comes from now on belongs to the next answer
+            self._last_answer.clear()
 
     async def on_user_turn_completed(self, turn_ctx: llm.ChatContext, new_message: llm.ChatMessage) -> None:
         """Where the two recognisers disagree about a name or a number, the other side asks back. Once, not in circles."""
-        disagree = not self._asked_back and await self._doubtful(new_message.text_content or "")
-        self._asked_back = disagree
+        heard, second_time = new_message.text_content or "", self._asked_back
+        self._asked_back = not second_time and await self._doubtful(heard)
         if self._asked_back:
             log.info("asked back about the %s", self._about)
-            turn_ctx.add_message(role="system", content=prompts.ASK_BACK)
+            how = prompts.ASK_TO_SPELL if self._about == doubt.NAME else prompts.ASK_BACK
+            turn_ctx.add_message(role="system", content=how)
+        elif second_time and (clearer := await self._said_again(heard)):
+            turn_ctx.add_message(role="user", content=clearer)  # they are still the caller's words
 
     async def _doubtful(self, heard: str) -> bool:
         """The second recogniser is a moment later. It gets that moment, but only until the two agree."""
@@ -296,6 +309,12 @@ class OtherSide(Part):
             except TimeoutError:
                 return doubt.doubtful(self._about, heard, self._second_ear)
         return False
+
+    async def _said_again(self, heard: str) -> str:
+        whole = ""
+        if self._about == doubt.NAME and self._last_answer:
+            whole = await heard_whole(self._last_answer, engines.second_ear(self.base), _LISTENS_AGAIN_SECONDS)
+        return doubt.second_time(self._about, heard, whole or self._second_ear)
 
     def _wait(self, seconds: float) -> None:
         """So long after the last word the other side may answer."""
