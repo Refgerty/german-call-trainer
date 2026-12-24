@@ -565,6 +565,82 @@ def test_the_review_does_not_inherit_the_patience(monkeypatch):
     assert seconds == [2.0, 0.0]
 
 
+def told(part, question, first, second):
+    """The other side asks, and both recognisers write down the answer. What does the model get told for its next words?"""
+    part._on_own_state(SimpleNamespace(new_state="speaking"))
+    part._on_words(SimpleNamespace(item=llm.ChatMessage(role="assistant", content=[question])))
+    part._hear_again(second)
+    talk = llm.ChatContext.empty()
+    asyncio.run(part.on_user_turn_completed(talk, llm.ChatMessage(role="user", content=[first])))
+    return [message.text_content for message in talk.messages()]
+
+
+@pytest.mark.parametrize(("question", "first", "second", "asks"), [
+    ("Wie ist Ihr Name?", "Hier ist Frau Jansen.", "hier ist frau jensen", True),
+    ("Wie ist Ihr Name?", "Hier ist Frau Jansen.", "ja hier ist frau jansen", False),
+    ("Wie ist Ihre Telefonnummer?", "0302312548.", "null drei null zwei drei eins zwei fünf vier acht sieben", True),
+    ("Und Ihr Geburtsdatum?", "Dritter Mai 1990.", "dritter mai 1990", False),
+    ("Worum geht es denn?", "Ich habe Rückenschmerzen.", "ich habe kopfschmerzen", False),
+    ("Wie ist Ihr Name?", "Hier ist Frau Jansen.", "", False),
+])
+def test_the_other_side_asks_back_where_the_recognisers_disagree(question, first, second, asks):
+    part = agents.OtherSide(Call(), None, agents.SCENARIOS["doctor"])
+    assert told(part, question, first, second) == ([prompts.ASK_BACK] if asks else [])
+
+
+def test_it_asks_back_once_and_not_in_circles():
+    part = agents.OtherSide(Call(), None, agents.SCENARIOS["doctor"])
+    asked = [bool(told(part, "Wie ist Ihr Name, bitte?", "Frau Jansen.", "frau jensen")) for _ in range(3)]
+    assert asked == [True, False, True]
+
+
+@pytest.mark.parametrize(("pieces", "asks"), [
+    (("null drei null", "zwei drei eins zwei fünf vier acht sieben"), False),
+    (("null drei null", "zwei drei eins zwei fünf acht vier sieben"), True),
+])
+def test_waits_a_moment_for_the_rest_of_what_the_second_one_heard(pieces, asks):
+    part = agents.OtherSide(Call(), None, agents.SCENARIOS["doctor"])
+    part._on_words(SimpleNamespace(item=llm.ChatMessage(role="assistant", content=["Wie ist Ihre Telefonnummer?"])))
+    part._hear_again(pieces[0])
+    talk, answer = llm.ChatContext.empty(), llm.ChatMessage(role="user", content=["030 23125487."])
+
+    async def late():
+        asyncio.get_running_loop().call_later(0.1, part._hear_again, pieces[1])
+        begun = time.monotonic()
+        await part.on_user_turn_completed(talk, answer)
+        return time.monotonic() - begun
+
+    seconds = asyncio.run(late())
+    assert bool(talk.messages()) == asks
+    assert seconds < (0.8 if asks else 0.3)  # who agrees does not wait any longer
+
+
+def test_an_answer_about_anything_else_does_not_wait():
+    part = agents.OtherSide(Call(), None, agents.SCENARIOS["doctor"])
+    begun = time.monotonic()
+    assert told(part, "Worum geht es denn?", "Mein Rücken tut weh.", "") == []
+    assert time.monotonic() - begun < 0.1
+
+
+def test_words_from_before_the_question_raise_no_doubt():
+    part = agents.OtherSide(Call(), None, agents.SCENARIOS["doctor"])
+    part._hear_again("guten tag ich habe seit drei tagen rückenschmerzen")
+    assert told(part, "Wie ist Ihr Name?", "Frau Jansen.", "frau jansen") == []
+
+
+def test_the_review_still_gets_what_the_second_recogniser_wrote():
+    call = Call()
+    part = agents.OtherSide(call, None, agents.SCENARIOS["doctor"])
+    call.caller_said("Hier ist Frau Jansen.")
+    told(part, "Wie ist Ihr Name?", "Hier ist Frau Jansen.", "hier ist frau jensen")
+    assert [word.text for word in call.evidence[0].words if word.sure == 0.0] == ["Jansen."]
+
+
+def test_an_interviewer_does_not_ask_back():
+    part = agents.Interviewer(Call(), None, ANY_JOB)
+    assert told(part, "Wie ist Ihr Name?", "Hier ist Frau Jansen.", "hier ist frau jensen") == []
+
+
 def test_an_interviewer_waits_after_every_answer_anyway(monkeypatch):
     part = agents.Interviewer(Call(), None, ANY_JOB)
     assert waits(monkeypatch, part, "Wie ist Ihre Telefonnummer?", "Null eins sieben eins.") == []

@@ -62,7 +62,7 @@ If nothing is left, the coach says that it found no mistake it is sure about.
 
 ## What was measured
 
-On 22 and 23 December 2026, with synthetic voices and written calls. No learner has used it yet.
+From 22 to 24 December 2026, with synthetic voices and written calls. No learner has used it yet.
 
 The model behind it is DeepSeek V4.1 Flash, for the conversation and for the review. The same code runs with Claude
 (`MIND=claude`), but only the review has been measured with it.
@@ -275,6 +275,34 @@ The phone numbers in it are the ones that the
 [Bundesnetzagentur](https://bundesnetzagentur.de/DE/Fachthemen/Telekommunikation/Nummerierung/DramaNumbers/artikel.html)
 keeps free for films.
 
+### Two hear something different? Then ask back
+
+28 % lost is too much for a calendar. But Nova-3 listens during the call anyway, and two recognisers seldom mishear a name
+in the same way. Where they wrote down another name, another day or another number, the other side now says that it didn't
+quite understand, repeats what it got and asks if that is right (`doubt.py`). Once, not in circles.
+
+The same 264 recordings, on three lines (`bench/doubt.py`):
+
+| line | wrong, and nobody noticed | still nobody notices | asks back | of these for nothing |
+|---|---|---|---|---|
+| phone in a quiet room | 74 | 9 | 78 | 13 |
+| phone in the street | 125 | 14 | 130 | 19 |
+| good microphone | 63 | 8 | 92 | 37 |
+
+So the price is a question after three of ten answers over the phone. The 9 that are left can't be found this way, because
+both wrote down the same: "Hier ist Ilmas" for Yılmaz.
+
+In whole calls (`bench/ask_back.py`, four callers at once, a phone in a quiet room, three rounds) 27 of 84 answers arrived
+wrong. The other side asked back 27 times, 3 of them for nothing, and 3 wrong answers went through. The reply comes no later
+than before: 1.31 to 1.42 s median, 1.33 s without it. The second recogniser is seldom more than 0.4 s behind the first
+one, it gets 0.6 s at most, and the wait ends when the two agree.
+
+How the model says it (`bench/asking_back_words.py`): "Entschuldigung, ich habe Sie akustisch nicht ganz verstanden. Frau
+Jensen, richtig? Können Sie mir den Namen bitte buchstabieren?"
+
+Not measured: whether the answer arrives the second time. These voices would say the same sentence in the same way again,
+and a real caller spells the name.
+
 ## What it can't do
 
 - It can't hear every mistake. About half of them are lost before the review sees them, mostly wrong endings. The coach
@@ -360,7 +388,7 @@ real then, the answers are not.
 | `interview.py`, `interview_review.py` | the job interview in both languages: topics, how they dig, and what may be said about an answer |
 | `agents.py` | coach, other side, review: who speaks when and which tool leads where |
 | `review.py`, `heard.py`, `judge.py` | the review and the checks it has to pass |
-| `second_ear.py` | the second recogniser, whose only job is to confirm what the first one heard |
+| `second_ear.py`, `doubt.py` | the second recogniser confirms what the first one heard, and where they disagree about a name or a number the other side asks back |
 | `listening.py` | when the last word was over, so that the silence after it is counted from there |
 | `dictated.py`, `german.py` | waits while somebody reads out a number, and one spelling for numbers, months and times |
 | `speech.py`, `voices.py`, `sounds.py`, `tempo.py` | two languages in one answer, no silence before the first word, slower speech |

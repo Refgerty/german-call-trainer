@@ -31,6 +31,12 @@ NO_CALL = {  # somebody on the phone; the page tells its visitors itself
     "broken": OUT_OF_ORDER,
 }
 TIME_IS_UP = "<en>That is all the time there is for one call. Thank you for practising. Goodbye.</en>"
+# It holds nothing that the caller said: their words stay where the model reads them as a caller's words.
+ASK_BACK = (
+    "The line is bad, and you are not sure that you got the caller's last answer right. Don't write it down yet and don't "
+    "go on. Say that you didn't quite understand, repeat the name, day or number as you understood it, and ask if that is "
+    "right. If it is a name, ask them to spell it."
+)
 SILENT = (
     "The caller has been silent for some seconds and probably does not know how to say it. Give one hint for "
     "what they could say now, as described under 'When the caller is stuck'."

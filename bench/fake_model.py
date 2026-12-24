@@ -28,7 +28,8 @@ ROLE_LINES = (
     "Dann vielleicht Donnerstag um sechzehn Uhr vierzig?",
     "Gut, dann trage ich Sie ein. Bringen Sie bitte Ihre Versichertenkarte mit.",
 )
-ASKS = {"zurückrufen": "Gern. Wie ist Ihre Telefonnummer?", "neu bei ihnen": "Dann brauche ich Ihr Geburtsdatum."}
+ONCE_MORE = "Entschuldigung, das habe ich nicht genau verstanden. Können Sie das bitte noch einmal sagen?"
+ASKS = {"rezept": "Gern. Wie ist Ihr Name?", "zurückrufen": "Gern. Wie ist Ihre Telefonnummer?", "neu bei ihnen": "Dann brauche ich Ihr Geburtsdatum."}
 HINT = "<en>You could say:</en> Mein Rücken tut seit einer Woche weh. <en>Now you.</en>"
 MISTAKES = (("ein Termin", "einen Termin"), ("ich kann nicht", "kann ich nicht"), ("seit eine Woche", "seit einer Woche"))
 
@@ -58,6 +59,8 @@ def answer(request: dict[str, Any]) -> list[Block]:
         return [text(json.dumps(review(last), ensure_ascii=False))]
     if "has been silent" in system or "has been silent" in said:
         return [text(HINT)]
+    if "not sure that you got" in system or "not sure that you got" in said:
+        return [text(ONCE_MORE)]
     if system.startswith("You play"):
         return on_the_other_side(request, said)
     if re.search(r"\b(stop|bye|tsch(ü|u)ss?|enough)\b", said):

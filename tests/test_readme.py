@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from bench import gate
+from bench import doubt, gate
 from bench.patients import SENTENCES, errors
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -70,3 +70,9 @@ def test_the_sentences_below_the_table_say_the_same():
         assert words in text
     assert set(by_key_terms) == {"name 12"}
     assert lost("nova_with_doctors_and_medicines", "medicine") == lost("nova_with_medicines", "medicine") == 0
+
+
+@pytest.mark.parametrize(("shown", "line"), [("phone in a quiet room", "phone"), ("phone in the street", "street"), ("good microphone", "microphone")])
+def test_the_table_of_asking_back_is_what_the_files_say(shown, line):
+    whole = sum(doubt.tallied(doubt.written(doubt.FIRST, line), doubt.written(doubt.SECOND, line)).values(), doubt.Tally())
+    assert f"| {shown} | {whole.wrong} | {whole.unnoticed} | {whole.asked} | {whole.for_nothing} |" in README
