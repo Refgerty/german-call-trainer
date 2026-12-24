@@ -518,6 +518,58 @@ def test_the_silence_after_an_answer_counts_from_the_last_word(monkeypatch):
     assert [word.sure for word in call.turns[-1].words] == [0.9, 1.0]
 
 
+def waits(monkeypatch, part, question, *groups):
+    """How long the other side lets the caller go on after each group of a number."""
+    seconds = []
+    monkeypatch.setattr(agents.OtherSide, "session", SimpleNamespace(
+        off=lambda *_: None, update_options=lambda endpointing_opts: seconds.append(endpointing_opts["min_delay"])))
+
+    async def recogniser(_part, _audio, _settings):
+        for words in groups:
+            yield stt.SpeechEvent(stt.SpeechEventType.FINAL_TRANSCRIPT, alternatives=[stt.SpeechData("de", words)])
+            yield stt.SpeechEvent(stt.SpeechEventType.END_OF_SPEECH)
+
+    async def listen():
+        return [event async for event in part.stt_node(None, None)]
+
+    monkeypatch.setattr(agents.Part, "stt_node", recogniser)
+    monkeypatch.setattr(agents, "overheard", lambda audio, *_: audio)
+    monkeypatch.setattr(agents.engines, "second_ear", lambda _language: None)
+    for role, words in (("user", "Mein Rücken tut weh, seit drei Tagen."), ("assistant", question)):
+        part._on_words(SimpleNamespace(item=llm.ChatMessage(role=role, content=[words])))
+    assert len(asyncio.run(listen())) == 2 * len(groups)
+    return seconds
+
+
+@pytest.mark.parametrize(("question", "groups", "expected"), [
+    ("Wie ist Ihre Telefonnummer?", ["Null eins sieben eins.", "Drei neun zwei.", "Null null sechs vier."], [2.0, 2.0, 0.0]),
+    ("Ihr Geburtsdatum, bitte.", ["Dritter Mai.", "Neunzehnhundertneunzig."], [2.0, 0.0]),
+    ("Worum geht es denn?", ["Seit drei Tagen.", "Tut mein Rücken weh."], [0.0, 0.0]),
+])
+def test_the_other_side_waits_until_a_number_is_complete(monkeypatch, question, groups, expected):
+    part = agents.OtherSide(Call(), None, agents.SCENARIOS["doctor"])
+    assert waits(monkeypatch, part, question, *groups) == expected
+
+
+def test_the_next_number_begins_at_nothing(monkeypatch):
+    part = agents.OtherSide(Call(), None, agents.SCENARIOS["doctor"])
+    whole = "Null drei null, zwei drei eins zwei fünf, vier acht sieben."
+    assert waits(monkeypatch, part, "Wie ist Ihre Telefonnummer?", whole) == [0.0]
+    assert waits(monkeypatch, part, "Und wann sind Sie geboren?", "Dritter Mai.") == [2.0]
+
+
+def test_the_review_does_not_inherit_the_patience(monkeypatch):
+    part = agents.OtherSide(Call(), None, agents.SCENARIOS["doctor"])
+    seconds = waits(monkeypatch, part, "Wie ist Ihre Telefonnummer?", "Null eins sieben eins.")
+    asyncio.run(part.on_exit())
+    assert seconds == [2.0, 0.0]
+
+
+def test_an_interviewer_waits_after_every_answer_anyway(monkeypatch):
+    part = agents.Interviewer(Call(), None, ANY_JOB)
+    assert waits(monkeypatch, part, "Wie ist Ihre Telefonnummer?", "Null eins sieben eins.") == []
+
+
 @pytest.mark.parametrize(("said", "tools"), [
     ("Ich bin Pavel, Softwareentwickler.", []),
     ("Können Sie bitte langsamer sprechen?", ["speak_slower"]),

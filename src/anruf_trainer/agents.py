@@ -26,7 +26,7 @@ from livekit.agents import (
 )
 from livekit.agents.voice import ConversationItemAddedEvent, ErrorEvent, SpeechHandle, UserStateChangedEvent
 
-from . import engines, interview, prompts, sounds
+from . import dictated, engines, interview, prompts, sounds
 from .heard import Word
 from .interview import Interview
 from .interview_review import NOT_WEIGHED, German, Told, aloud_german, aloud_told, check_german, check_told, what_next
@@ -211,6 +211,8 @@ class OtherSide(Part):
         super().__init__(call, judge, self._role(call, scenario), voices)
         self._scenario, self.name = scenario, scenario.id
         self._over = False
+        self._asked: str | None = None
+        self._answer = ""
 
     def _role(self, _call: Call, scenario: Any) -> str:
         return prompts.role(scenario)
@@ -238,6 +240,8 @@ class OtherSide(Part):
 
     async def on_exit(self) -> None:
         self.session.off("conversation_item_added", self._on_words)
+        if self.turns is NOT_GIVEN:
+            self._wait(0.0)
         await super().on_exit()
 
     async def stt_node(
@@ -246,15 +250,28 @@ class OtherSide(Part):
         """Two recognisers listen here: the conversation goes by the first, the review needs both."""
         twice = overheard(audio, engines.second_ear(self.base), self._call.hear_again)
         async for event in super().stt_node(twice, model_settings):
+            if event.type is stt.SpeechEventType.FINAL_TRANSCRIPT and event.alternatives:
+                self._answer += f" {event.alternatives[0].text}"
+            elif event.type is stt.SpeechEventType.END_OF_SPEECH and self.turns is NOT_GIVEN:
+                self._wait(dictated.FOR_THE_NEXT_GROUP if dictated.unfinished(self._asked, self._answer) else 0.0)
             yield event
+
+    def _wait(self, seconds: float) -> None:
+        """So long after the last word the other side may answer."""
+        self.session.update_options(endpointing_opts={"min_delay": seconds, "max_delay": max(seconds, 1.0)})
 
     def _on_words(self, event: ConversationItemAddedEvent) -> None:
         """Who says goodbye hangs up. The model sometimes says it and forgets the tool."""
         words = event.item
-        if self._broken or not isinstance(words, llm.ChatMessage) or words.role != "assistant":
+        if not isinstance(words, llm.ChatMessage):
             return
-        if _FAREWELL[self.base].search(words.text_content or ""):
-            self._hang_up()
+        if words.role == "user":
+            self._answer = ""
+        elif words.role == "assistant":
+            said = words.text_content or ""
+            self._asked = dictated.asked_for(said)
+            if not self._broken and _FAREWELL[self.base].search(said):
+                self._hang_up()
 
     async def on_silence(self, times: int) -> None:
         if times > 3:

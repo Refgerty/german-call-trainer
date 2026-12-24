@@ -28,6 +28,7 @@ ROLE_LINES = (
     "Dann vielleicht Donnerstag um sechzehn Uhr vierzig?",
     "Gut, dann trage ich Sie ein. Bringen Sie bitte Ihre Versichertenkarte mit.",
 )
+ASKS = {"zurückrufen": "Gern. Wie ist Ihre Telefonnummer?", "neu bei ihnen": "Dann brauche ich Ihr Geburtsdatum."}
 HINT = "<en>You could say:</en> Mein Rücken tut seit einer Woche weh. <en>Now you.</en>"
 MISTAKES = (("ein Termin", "einen Termin"), ("ich kann nicht", "kann ich nicht"), ("seit eine Woche", "seit einer Woche"))
 
@@ -74,6 +75,9 @@ def on_the_other_side(request: dict[str, Any], said: str) -> list[Block]:
         return [text("Auf Wiederhören."), tool("end_practice")]
     if "langsam" in said:
         return [tool("speak_slower")]
+    for sign, question in ASKS.items():  # for bench/dictate.py
+        if sign in said:
+            return [text(question)]
     turns = sum(message["role"] == "user" for message in request["messages"])
     return [text(ROLE_LINES[(turns - 1) % len(ROLE_LINES)])]
 
