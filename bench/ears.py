@@ -116,6 +116,7 @@ class Heard:
 
     text: str = ""
     curve: list[tuple[float, float]] = field(default_factory=list)
+    so_far: list[str] = field(default_factory=list)  # what was written down at each point of the curve
 
 
 def at_16k(samples: np.ndarray) -> np.ndarray:
@@ -148,13 +149,15 @@ async def flux(http: aiohttp.ClientSession, audio: np.ndarray, languages: tuple[
             if data.get("type") == "TurnInfo":
                 texts[data["turn_index"]] = data.get("transcript") or texts.get(data["turn_index"], "")
                 heard.curve.append((data["audio_window_end"], data["end_of_turn_confidence"]))
+                heard.so_far.append(" ".join(filter(None, texts.values())))
         sending.cancel()
     heard.text = " ".join(filter(None, texts.values()))
     return heard
 
 
-async def nova(http: aiohttp.ClientSession, audio: np.ndarray, language: str, few: asyncio.Semaphore) -> str:
-    params = {"model": "nova-3", "language": language, "encoding": "linear16", "sample_rate": "16000", "mip_opt_out": "true"}
+async def nova(http: aiohttp.ClientSession, audio: np.ndarray, language: str, few: asyncio.Semaphore, keyterms: tuple[str, ...] = ()) -> str:
+    params = [("model", "nova-3"), ("language", language), ("encoding", "linear16"), ("sample_rate", "16000"), ("mip_opt_out", "true")]
+    params += [("keyterm", term) for term in keyterms]
     async with few, http.post(
         "https://api.eu.deepgram.com/v1/listen",
         params=params,

@@ -192,7 +192,8 @@ it is that the turn has ended, and the trainer picks the limit:
 | 0.8 | 1.06 s | 2.94 s | 1 of 4 |
 
 The coach uses 0.6, the other side 0.8. That costs half a second per answer and lets people finish. That is with a
-microphone. At phone quality the recogniser is sure sooner: 0.40 s median at 0.8, the longest wait stays at 3 s.
+microphone. At phone quality the recogniser is sure sooner: 0.40 s median at 0.8, the longest wait stays at 3 s. Whoever
+reads out a number gets more time, see [below](#may-a-new-version-answer-the-phone).
 
 **How long the caller waits** (`bench/line.py`, three calls at the same time, twice, measured at the caller's end from
 the last sound of the question to the first sound of the answer): the other side 1.29 s median, 2.46 s at most with a
@@ -203,6 +204,75 @@ that the learner has finished.
 **What a call costs.** About 0.1 cents for the model, counted in tokens of text calls at the price of December 2026. On
 the line it is a little more, because an answer is sometimes started twice. Speech recognition and voices cost 2.5 to 3.9
 cents a minute, half a cent of it for the second recogniser.
+
+## May a new version answer the phone?
+
+A change that sounds good in three test calls can break something in the fourth. So a new version of the ears has to pass
+a gate. The question is not how many words are right, but whether the one thing arrives that a call is about.
+
+`bench/patients.py` has 66 sentences that patients say to a practice, each with one such thing: a name, a date of birth, a
+phone number, an appointment, a medicine, a yes or no. Four voices say them, that is 264 recordings, and they sound like a
+phone in a quiet room. `bench/words.py` lets a version listen, and `bench/gate.py` compares it with the one in use,
+recording by recording. These rules were written down before the first comparison, each for a certainty of 95 %:
+
+- at most two more lost names, dates or numbers in a hundred
+- at most two more turns in a hundred that are taken as over while the caller still speaks
+- the turn is over at most 0.15 s later
+- no kind gets clearly worse, even if the total gets better
+
+If the recordings can't settle it, the answer is "not enough evidence", and about how many could.
+
+| change | lost | turn ended too early | turn over after | the gate says |
+|---|---|---|---|---|
+| none, the same version again | 28.0 → 28.0 % | 11.7 → 11.7 % | 0.70 → 0.70 s | release |
+| answers sooner: 0.6 instead of 0.8 | 28.0 → 28.0 % | 11.7 → 20.8 % | 0.71 → 0.37 s | hold |
+| waits while a number is not complete | 28.0 → 28.0 % | 11.7 → 2.7 % | 0.70 → 0.73 s | release |
+| expects English too | 28.0 → 32.2 % | 11.7 → 11.4 % | 0.70 → 0.71 s | hold |
+| Nova-3 in the place of Flux | 28.0 → 17.4 % |  |  | release |
+| Nova-3, doctors and medicines as key terms | 28.0 → 13.6 % |  |  | release |
+| Nova-3, only the medicines as key terms | 28.0 → 12.5 % |  |  | release |
+
+Nova-3 gets the whole recording at once here. It can't lead a conversation, but it can read a name again before somebody
+writes it into the calendar.
+
+What came out of it:
+
+- **The word error rate hides the problem.** 9 % of the words were wrong, and 28 % of the calls lost the thing they
+  were about.
+- **Sooner is not always better.** The turn was over 0.34 s earlier, and in 55 of 264 recordings the caller was still
+  speaking. Before it was 31.
+- **Nobody reads out a phone number in one go.** "Null eins sieben eins ... drei neun zwei ...": in the pauses Flux was sure
+  that this was all, in 23 of 24 recordings. The other side now remembers what it asked for and waits up to two seconds for
+  the next group, until the number is complete (`dictated.py`): 3 of 24. That rule was made on these recordings, so
+  here it looks better than it is. On the whole line and with other numbers (`bench/dictate.py`) the other side spoke into
+  12 of 13 of them before and into 1 of 13 now, with pauses of 1.2 s. With 0.8 s it was 4 of 16 before and none now. The
+  price: who answers something else gets the reply up to two seconds later.
+- **Listening for English, too, costs the short answers.** "Ja" came back as "Yeah" and "Nein" as "nine": 11 of 40 were
+  lost instead of 1. With a good microphone it was 3, and the gate could not tell that from chance.
+- **Test on the line that people use.** With a good microphone Nova-3 lost 19 of 40 phone numbers, over the phone 3. In
+  the clean sound it dropped the zero at the beginning, or made one long number out of the groups.
+- **A key term can cost somebody their name.** With the doctors and the medicines as key terms Nova-3 got every medicine
+  right, the total got better, and the gate released it. But below the verdict it lists what was understood before and is
+  not any more: Frau Jansen, with three of the four voices. One of the doctors is called Jensen. With the medicines alone she
+  keeps her name. Flux takes hardly any notice of key terms: 16 of 32 medicines lost instead of 17.
+
+**How often is the gate wrong?** `bench/gate_itself.py` asks it about invented versions whose truth is known, 400 of each. A
+version that loses five more in a hundred was never released, and held in 83 %. One that is as good as the old one was
+released in 48 %. For the rest it wanted more recordings. With three times as many it is 86 %.
+
+What it can't say: the voices are synthetic and speak clearly, so real callers are harder. Nobody here has an accent, and
+names from other languages are read the German way: "Öztürk" was wrong with all four voices in every version of the
+table. In a real practice its own calls would take the place of these sentences.
+
+What each version heard is in `bench/runs/`, so you can ask the gate yourself. It needs numpy and nothing else:
+
+```bash
+python bench/gate.py bench/runs/today.json bench/runs/english_too.json --line phone
+```
+
+The phone numbers in it are the ones that the
+[Bundesnetzagentur](https://bundesnetzagentur.de/DE/Fachthemen/Telekommunikation/Nummerierung/DramaNumbers/artikel.html)
+keeps free for films.
 
 ## What it can't do
 
@@ -291,10 +361,11 @@ real then, the answers are not.
 | `review.py`, `heard.py`, `judge.py` | the review and the checks it has to pass |
 | `second_ear.py` | the second recogniser, whose only job is to confirm what the first one heard |
 | `listening.py` | when the last word was over, so that the silence after it is counted from there |
+| `dictated.py`, `german.py` | waits while somebody reads out a number, and one spelling for numbers, months and times |
 | `speech.py`, `voices.py`, `sounds.py`, `tempo.py` | two languages in one answer, no silence before the first word, slower speech |
 | `minds.py`, `engines.py`, `server.py`, `web.py`, `page/` | which model, speech services, the agent process, the page with the button |
 | `door.py`, `phone.py`, `tools/phone.py` | limits for a line that is open to others, and the way in from a phone number |
-| `bench/` | the measurements above, and a free stand-in for the model |
+| `bench/` | the measurements above, the gate for a new version, and a free stand-in for the model |
 | `deploy/` | how it runs on a server: your own line, and one for others |
 | `demo/` | the page "Listen to a call" and a short clip, both made from a recording by `bench/record.py` |
 
